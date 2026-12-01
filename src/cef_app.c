@@ -754,13 +754,61 @@ static int start_program(const char* exe, const char* dir, HANDLE* proc, DWORD* 
     return 0;
 }
 
+// How the last server run ended when it ended by itself (not by Stop): its exit code, or -1.
+static int g_srv_stopping = 0;
+static long long g_srv_exit = -1;
+
 int plat_server_running(void) {
     if (!g_srv) return 0;
     if (WaitForSingleObject(g_srv, 0) == WAIT_TIMEOUT) return 1;
+    DWORD code = 0;
+    if (!g_srv_stopping && GetExitCodeProcess(g_srv, &code)) g_srv_exit = (long long)code;
+    g_srv_stopping = 0;
     CloseHandle(g_srv);
     g_srv = NULL;
     g_srv_pid = 0;
     return 0;
+}
+
+// The exit code of a server that closed by itself since the last call (-1: none). Once.
+long long plat_server_last_exit(void) {
+    plat_server_running();
+    long long c = g_srv_exit;
+    g_srv_exit = -1;
+    return c;
+}
+
+// A server already running from `exe` (started before the app, or by an earlier app): the app
+// takes it over so Stop works. 1 = found (and taken over), 2 = running as administrator (the app
+// can see it but not stop it), 0 = not running.
+int plat_server_find(const char* exe) {
+    if (plat_server_running()) return 1;
+    wchar_t want[2048];
+    if (utf8_to_w(exe, want, 2048) <= 0) return 0;
+    int result = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W pe;
+    memset(&pe, 0, sizeof pe);
+    pe.dwSize = sizeof pe;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok && !result; ok = Process32NextW(snap, &pe)) {
+        if (pe.th32ProcessID == 0 || pe.th32ProcessID == GetCurrentProcessId()) continue;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!h) continue;
+        wchar_t path[2048];
+        DWORD plen = 2048;
+        int same = QueryFullProcessImageNameW(h, 0, path, &plen) && _wcsicmp(path, want) == 0;
+        CloseHandle(h);
+        if (!same) continue;
+        HANDLE full = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
+        if (full) {
+            g_srv = full;
+            g_srv_pid = pe.th32ProcessID;
+            result = 1;
+        } else result = 2;
+    }
+    CloseHandle(snap);
+    return result;
 }
 
 int plat_server_start(const char* exe, const char* dir) {
@@ -774,20 +822,29 @@ int plat_server_start(const char* exe, const char* dir) {
     return 0;
 }
 
+// Stop the server the way its own window does: Ctrl+C (it saves and closes). 1 = it closed by
+// itself, 2 = it didn't within 4 s so the app closed it (its saves are written whole - to a
+// temporary file, then swapped in - so closing it can't leave a broken save), 0 = still running.
 int plat_server_stop(void) {
     if (!plat_server_running()) return 1;
-    // Ctrl+C into the server's own window: join its console for a moment (this app has none)
+    g_srv_stopping = 1;
+    // Ctrl+C into the server's own window: join its console for a moment. A program can only be
+    // in one console, so when the app has one (started with zig build run from a terminal) it
+    // leaves it first and goes back after - before, the Ctrl+C never got there and Stop always
+    // waited the full time.
+    int had_console = GetConsoleWindow() != NULL;
+    if (had_console) FreeConsole();
     if (AttachConsole(g_srv_pid)) {
         SetConsoleCtrlHandler(NULL, TRUE); // this app ignores the Ctrl+C itself
         GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
         FreeConsole();
     }
+    if (had_console) AttachConsole(ATTACH_PARENT_PROCESS);
     // (a server running as admin can't be reached from here: then it has to be closed by hand)
-    if (WaitForSingleObject(g_srv, 10000) != WAIT_OBJECT_0) {
-        TerminateProcess(g_srv, 1);
-        WaitForSingleObject(g_srv, 3000);
-    }
-    return !plat_server_running();
+    if (WaitForSingleObject(g_srv, 4000) == WAIT_OBJECT_0) return plat_server_running() ? 0 : 1;
+    TerminateProcess(g_srv, 1);
+    WaitForSingleObject(g_srv, 3000);
+    return plat_server_running() ? 0 : 2;
 }
 
 // The game's launcher (remielle.exe in the CNBetaWin folder): its own window, its own folder.

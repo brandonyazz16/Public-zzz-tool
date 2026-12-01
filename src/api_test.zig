@@ -14,6 +14,13 @@ export fn plat_server_start(exe: [*:0]const u8, dir: [*:0]const u8) c_int {
 export fn plat_server_running() c_int {
     return 0;
 }
+export fn plat_server_find(exe: [*:0]const u8) c_int {
+    _ = exe;
+    return 0;
+}
+export fn plat_server_last_exit() c_longlong {
+    return -1;
+}
 export fn plat_server_stop() c_int {
     return 1;
 }

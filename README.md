@@ -31,11 +31,11 @@ files) - about 335 MB kept, so later builds don't download again. Nothing is ins
 
 ## Build and run
 
-You only need **Zig 0.17.0** (the same one used to build Remielle).
+You only need **Zig 0.17.0 or newer** (0.17.1 works too; the same one used to build Remielle).
 
 ```
-git clone https://github.com/brandonyazz16/Public-zzz-tool
-cd Public-zzz-tool
+git clone https://github.com/brandonyazz16/zzz-zon-tool
+cd zzz-zon-tool
 zig build run
 ```
 
@@ -93,6 +93,17 @@ makes `zig-out/zzz-zon-tool-windows.zip` (about 180 MB): unzip it anywhere and r
   from your remielle.exe (newer builds only).
   **Exe vs site** lists what your remielle.exe has that the site doesn't (with its stats) and
   every level-60 number that differs from the site's. It only lists - nothing is changed.
+- **Source folder** (needed: the app only opens with a server exe and a source folder): the server's open source code (its folder with
+  `build.zig`). The app then reads the exe's game tables by their exact layout (every column by
+  name) and knows every `.zon` field the server reads. It's read-only and offline. If the folder
+  is gone later, the copy the app saved from it is used, then the copy built into the app, then
+  the old way of reading. A source folder from another version than your server exe is named in
+  Game data and Exe vs site.
+- **Endgame**: which Deadly Assault / Shiyu Defense battle each entrance opens, saved in the
+  server's config (its name comes from the server exe: `remielle.zon`, `cecilia.zon`, ...).
+
+The server has been renamed before, so the app never assumes its file names: the storage folder
+(`remielle-storage`, `cecilia-storage`, ...) and the config file are read from the server exe.
 
 ## Tests
 
@@ -104,6 +115,14 @@ To run the tests that use your own files, copy them into `testdata/` (git-ignore
 `remielle.exe`, `template.zon` (a clean player file) and `broken-1.zon` (a file with a known error).
 The test checks the decoded stats against numbers confirmed in game
 (Banyue 8,497 HP / 784 ATK / 445 DEF / 95 Impact, Lucia, Seed, Dialyn, Astra Yao).
+With `testdata/remielle-new.exe` (a newer server exe) and `testdata/cecilia/` (a source folder)
+the exact table reading is checked against the old reading too.
+
+Browser tests (the app's pages against its real request handler, in headless Chromium):
+
+```
+python3 tests/app_e2e.py
+```
 
 ## Third-party code
 

@@ -67,7 +67,7 @@ pub fn build(b: *std.Build) void {
 
     // `zig build test`: the checker, the save handling, the exe reader and the app's API
     const test_step = b.step("test", "Run the tests");
-    for ([_][]const u8{ "src/exe_data.zig", "src/zon_check.zig", "src/game_save.zig", "src/api_test.zig" }) |f| {
+    for ([_][]const u8{ "src/exe_data.zig", "src/zon_check.zig", "src/game_save.zig", "src/api_test.zig", "src/tables.zig" }) |f| {
         const t = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path(f),
             .target = b.graph.host,

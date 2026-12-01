@@ -1,0 +1,932 @@
+{
+ "version": 1,
+ "from": "built in",
+ "tables": [
+  {
+   "name": "AvatarBase",
+   "file": "AvatarBaseTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "code_name",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "audio_event_replace_param",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "unlockable",
+     "size": 1,
+     "align": 1
+    }
+   ],
+   "count": 135,
+   "first": ""
+  },
+  {
+   "name": "AvatarBattle",
+   "file": "AvatarBattleTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "hp_max",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "health_growth",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "attack",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "attack_growth",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "defence",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "defence_growth",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "crit",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "crit_damage",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "crit_res",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "crit_damage_res",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "pen_rate",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "pen_delta",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "luck",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "stun",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "break_stun",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "element_abnormal_power",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "sp_bar_point",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "sp_recover",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "element_mystery",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rbl",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rbl_correction_factor",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rbl_probability",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "weapon_type",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "base_avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rp_recover",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rp_max",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "ep_recover",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "ep_max",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "sharp_critical_damage",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 245,
+   "first": ""
+  },
+  {
+   "name": "AvatarLevelAdvance",
+   "file": "AvatarLevelAdvanceTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "hp_max",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "attack",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "defence",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 402,
+   "first": ""
+  },
+  {
+   "name": "AvatarPassiveSkill",
+   "file": "AvatarPassiveSkillTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "min_passive_skill_level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "unlock_passive_skill_level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "properties",
+     "size": 16,
+     "align": 4
+    }
+   ],
+   "count": 396,
+   "first": ""
+  },
+  {
+   "name": "AvatarSpecialAwaken",
+   "file": "AvatarSpecialAwakenTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "index",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 78,
+   "first": ""
+  },
+  {
+   "name": "AvatarSkinBase",
+   "file": "AvatarSkinBaseTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "name",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 120,
+   "first": ""
+  },
+  {
+   "name": "AvatarForm",
+   "file": "AvatarFormTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "name",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 5,
+   "first": ""
+  },
+  {
+   "name": "BuddyBase",
+   "file": "BuddyBaseTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "team_type",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "ability_id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 55,
+   "first": ""
+  },
+  {
+   "name": "UnlockConfig",
+   "file": "UnlockConfigTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 470,
+   "first": ""
+  },
+  {
+   "name": "Weapon",
+   "file": "WeaponTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "weapon_name",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "avatar_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "base_property",
+     "size": 8,
+     "align": 4
+    },
+    {
+     "name": "rand_property",
+     "size": 8,
+     "align": 4
+    }
+   ],
+   "count": 108,
+   "first": ""
+  },
+  {
+   "name": "WeaponLevel",
+   "file": "WeaponLevelTemplateTb",
+   "key": "rarity",
+   "fields": [
+    {
+     "name": "rarity",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rate",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "exp",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 183,
+   "first": ""
+  },
+  {
+   "name": "WeaponStar",
+   "file": "WeaponStarTemplateTb",
+   "key": "rarity",
+   "fields": [
+    {
+     "name": "rarity",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "star",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "min_level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "max_level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "base_rate",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "rand_rate",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 18,
+   "first": ""
+  },
+  {
+   "name": "Equipment",
+   "file": "EquipmentTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 576,
+   "first": ""
+  },
+  {
+   "name": "EquipmentLevel",
+   "file": "EquipmentLevelTemplateTb",
+   "key": "rarity",
+   "fields": [
+    {
+     "name": "rarity",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "level",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "enhance_rate",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 39,
+   "first": ""
+  },
+  {
+   "name": "EquipmentSuit",
+   "file": "EquipmentSuitTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "primary_condition",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "primary_suit_properties",
+     "size": 16,
+     "align": 4
+    }
+   ],
+   "count": 32,
+   "first": ""
+  },
+  {
+   "name": "TeleportConfig",
+   "file": "TeleportConfigTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "client_visible",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 973,
+   "first": ""
+  },
+  {
+   "name": "UrbanAreaMap",
+   "file": "UrbanAreaMapTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 32,
+   "first": ""
+  },
+  {
+   "name": "UrbanAreaMapGroup",
+   "file": "UrbanAreaMapGroupTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 15,
+   "first": ""
+  },
+  {
+   "name": "SectionConfig",
+   "file": "SectionConfigTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "default_transform",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "display_name",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 29,
+   "first": ""
+  },
+  {
+   "name": "MainCityObject",
+   "file": "MainCityObjectTemplateTb",
+   "key": "tag",
+   "fields": [
+    {
+     "name": "tag",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "create_position",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "default_interact_ids",
+     "size": 8,
+     "align": 4
+    }
+   ],
+   "count": 23667,
+   "first": ""
+  },
+  {
+   "name": "MainCityDefaultObject",
+   "file": "MainCityDefaultObjectTemplateTb",
+   "key": "tag",
+   "fields": [
+    {
+     "name": "tag",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 210,
+   "first": ""
+  },
+  {
+   "name": "NpcTransform",
+   "file": "NPCTransformSplitTb",
+   "key": "name_hash",
+   "fields": [
+    {
+     "name": "name_hash",
+     "size": 8,
+     "align": 8
+    },
+    {
+     "name": "section_id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 33895,
+   "first": ""
+  },
+  {
+   "name": "ZoneInfo",
+   "file": "ZoneInfoTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "layer_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "layer_index",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "group_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "entrance_id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "sub_layer_index",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 590,
+   "first": ""
+  },
+  {
+   "name": "LayerInfo",
+   "file": "LayerInfoTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "room_ids",
+     "size": 8,
+     "align": 4
+    }
+   ],
+   "count": 788,
+   "first": ""
+  },
+  {
+   "name": "BattleEventConfig",
+   "file": "BattleEventConfigTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "local_play_type",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 2337,
+   "first": ""
+  },
+  {
+   "name": "PlayTypeMapping",
+   "file": "PlayTypeMappingTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "local_play_type",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 69,
+   "first": ""
+  },
+  {
+   "name": "HadalZoneQuest",
+   "file": "HadalZoneQuestTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "layer_id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 101,
+   "first": ""
+  },
+  {
+   "name": "BigScenePortal",
+   "file": "BigScenePortalTemplateTb",
+   "key": "id",
+   "fields": [
+    {
+     "name": "id",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "area_id",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 188,
+   "first": ""
+  },
+  {
+   "name": "Text",
+   "file": "textmap",
+   "key": "key",
+   "fields": [
+    {
+     "name": "key",
+     "size": 4,
+     "align": 4
+    },
+    {
+     "name": "value",
+     "size": 4,
+     "align": 4
+    }
+   ],
+   "count": 741,
+   "first": ""
+  }
+ ],
+ "zon": [
+  {
+   "kind": "root",
+   "fields": [
+    "role",
+    "main_city",
+    "time",
+    "big_scene",
+    "keymap",
+    "avatars",
+    "weapons_undressed",
+    "equipment_undressed"
+   ]
+  },
+  {
+   "kind": "role",
+   "fields": [
+    "avatar",
+    "control_avatar",
+    "control_guise_avatar"
+   ]
+  },
+  {
+   "kind": "time",
+   "fields": [
+    "day",
+    "period"
+   ]
+  },
+  {
+   "kind": "main_city",
+   "fields": [
+    "section"
+   ]
+  },
+  {
+   "kind": "avatar",
+   "fields": [
+    "name",
+    "level",
+    "rank",
+    "favorite",
+    "unlocked_mindscape",
+    "mindscape_tab_state",
+    "show_weapon_status",
+    "weapon",
+    "equipment",
+    "awake",
+    "skin_id",
+    "form"
+   ]
+  },
+  {
+   "kind": "weapon",
+   "fields": [
+    "name",
+    "refine"
+   ]
+  },
+  {
+   "kind": "awake",
+   "fields": [
+    "level",
+    "enabled"
+   ]
+  },
+  {
+   "kind": "equipment",
+   "fields": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+   ]
+  },
+  {
+   "kind": "disc",
+   "fields": [
+    "id",
+    "main_property",
+    "sub_properties"
+   ]
+  },
+  {
+   "kind": "disc_id",
+   "fields": [
+    "name",
+    "rarity"
+   ]
+  },
+  {
+   "kind": "main_prop",
+   "fields": [
+    "key"
+   ]
+  },
+  {
+   "kind": "subs",
+   "fields": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
+  },
+  {
+   "kind": "sub",
+   "fields": [
+    "key",
+    "+"
+   ]
+  }
+ ]
+}

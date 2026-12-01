@@ -14,15 +14,25 @@ const std = @import("std");
 const Io = std.Io;
 const Dir = std.Io.Dir;
 
-pub const players_dir = "remielle-storage" ++ std.fs.path.sep_str ++ "players";
+pub const default_storage = "remielle-storage";
+/// the players folder with the default storage name (tests)
+pub const players_dir = default_storage ++ std.fs.path.sep_str ++ "players";
 pub const work_dir = "zzz-zon-tool";
 pub const backups_dir = work_dir ++ std.fs.path.sep_str ++ "backups";
 
 pub const Game = struct {
-    /// absolute path of remielle.exe
+    /// absolute path of the server exe
     exe: []const u8,
-    /// the folder remielle.exe is in
+    /// the folder the server exe is in
     folder: []const u8,
+    /// the server's storage folder, next to the exe (its name follows the server: remielle-storage,
+    /// cecilia-storage, ...)
+    storage: []const u8 = default_storage,
+
+    /// <storage>/players, relative to the server's folder
+    fn players(g: Game, a: std.mem.Allocator) ![]u8 {
+        return std.fs.path.join(a, &.{ g.storage, "players" });
+    }
 
     fn join(g: Game, a: std.mem.Allocator, parts: []const []const u8) ![]u8 {
         var all: std.ArrayList([]const u8) = .empty;
@@ -68,7 +78,7 @@ fn exists(io: Io, path: []const u8) bool {
 
 /// Player ids that have a save (remielle-storage/players/<id>.bin), sorted.
 pub fn listPlayers(a: std.mem.Allocator, io: Io, g: Game) ![]u32 {
-    const p = try g.join(a, &.{players_dir});
+    const p = try g.join(a, &.{try g.players(a)});
     var d = Dir.cwd().openDir(io, p, .{ .iterate = true }) catch return &.{};
     defer d.close(io);
     var ids: std.ArrayList(u32) = .empty;
@@ -93,7 +103,7 @@ pub fn printPlayer(a: std.mem.Allocator, io: Io, g: Game, id: u32) !Printed {
 /// print-player into zzz-zon-tool/<id><suffix>.zon
 fn printPlayerAs(a: std.mem.Allocator, io: Io, g: Game, id: u32, suffix: []const u8) !Printed {
     try Dir.cwd().createDirPath(io, try g.join(a, &.{work_dir}));
-    const bin_rel = try std.fmt.allocPrint(a, "{s}{s}{d}.bin", .{ players_dir, std.fs.path.sep_str, id });
+    const bin_rel = try std.fmt.allocPrint(a, "{s}{s}{d}.bin", .{ try g.players(a), std.fs.path.sep_str, id });
     const zon_rel = try std.fmt.allocPrint(a, "{s}{s}{d}{s}.zon", .{ work_dir, std.fs.path.sep_str, id, suffix });
     const zon_abs = try g.join(a, &.{zon_rel});
     const r = try runRemielle(a, io, g, &.{ "print-player", bin_rel, try std.fmt.allocPrint(a, "--output={s}", .{zon_rel}) });
@@ -212,7 +222,7 @@ fn backupName(a: std.mem.Allocator, io: Io, g: Game, id: u32) ![]const u8 {
 
 /// Copies the current save (if any) into backups. Returns the backup's name, or null if there was no save.
 fn backupSave(a: std.mem.Allocator, io: Io, g: Game, id: u32) !?[]const u8 {
-    const save = try g.join(a, &.{ players_dir, try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
+    const save = try g.join(a, &.{ try g.players(a), try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
     if (!exists(io, save)) return null;
     try Dir.cwd().createDirPath(io, try g.join(a, &.{backups_dir}));
     const name = try backupName(a, io, g, id);
@@ -263,8 +273,8 @@ pub fn pack(a: std.mem.Allocator, io: Io, g: Game, id: u32, zon: []const u8) !Ou
     const backup = backupSave(a, io, g, id) catch |e|
         return .{ .ok = false, .msg = try std.fmt.allocPrint(a, "Couldn't back up the current save ({s}), so it wasn't replaced - nothing was changed.", .{@errorName(e)}) };
 
-    try Dir.cwd().createDirPath(io, try g.join(a, &.{players_dir}));
-    const save = try g.join(a, &.{ players_dir, try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
+    try Dir.cwd().createDirPath(io, try g.join(a, &.{try g.players(a)}));
+    const save = try g.join(a, &.{ try g.players(a), try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
     Dir.copyFile(Dir.cwd(), new_abs, Dir.cwd(), save, io, .{}) catch |e|
         return .{ .ok = false, .msg = try std.fmt.allocPrint(a, "Couldn't replace the save ({s}). The old save is still in place{s}.", .{ @errorName(e), if (backup != null) " and backed up" else "" }), .backup = backup };
 
@@ -312,8 +322,8 @@ pub fn restore(a: std.mem.Allocator, io: Io, g: Game, id: u32, backup: []const u
     if (!exists(io, src)) return .{ .ok = false, .msg = "That backup is gone - nothing was changed." };
     const current = backupSave(a, io, g, id) catch |e|
         return .{ .ok = false, .msg = try std.fmt.allocPrint(a, "Couldn't back up the current save ({s}) - nothing was changed.", .{@errorName(e)}) };
-    try Dir.cwd().createDirPath(io, try g.join(a, &.{players_dir}));
-    const save = try g.join(a, &.{ players_dir, try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
+    try Dir.cwd().createDirPath(io, try g.join(a, &.{try g.players(a)}));
+    const save = try g.join(a, &.{ try g.players(a), try std.fmt.allocPrint(a, "{d}.bin", .{id}) });
     Dir.copyFile(Dir.cwd(), src, Dir.cwd(), save, io, .{}) catch |e|
         return .{ .ok = false, .msg = try std.fmt.allocPrint(a, "Couldn't restore ({s}). The save wasn't changed.", .{@errorName(e)}) };
     return .{

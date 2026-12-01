@@ -225,6 +225,8 @@ pub const WEngine = struct {
     adv_stat: u32,
     /// level-60 value: percent stats in 1/100 % (3600 = 36%), flat stats as-is (75 = 75 AP)
     adv: u32,
+    /// the character it's exclusive to (0 = anyone)
+    owner: u32 = 0,
 
     pub fn rarity(w: WEngine) u8 {
         return switch (w.id / 1000) {
@@ -316,6 +318,13 @@ pub fn decodeWEngines(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]W
             .base = @intCast(@as(u64, bval) * mult / 10_000),
             .adv_stat = astat,
             .adv = aval * 25 / 10,
+            // the table's third column (after ids and name offsets): who it's exclusive to
+            .owner = blk: {
+                const o = best_off + 8 * n + 4 * k;
+                if (o + 4 > bytes.len) break :blk 0;
+                const v = word(bytes, o);
+                break :blk if (v == 0 or (v >= 1000 and v < 10_000)) v else 0;
+            },
         };
     }
     return out;
@@ -604,4 +613,328 @@ test "names from the exe (put your remielle.exe in testdata/)" {
     try std.testing.expect(has(n.sections, "Video Store"));
     try std.testing.expect(has(n.avatars, "Miyabi"));
     try std.testing.expect(n.has("Anby"));
+}
+
+// ---------------- Avatars (who is playable, and their names) ----------------
+
+/// One row of remielle.exe's avatar table: id, its text key (Avatar_Female_Size02_Unagi_En), its
+/// code name (unagi), whether it's a playable agent, and its name text (Miyabi) when the exe has one.
+pub const Avatar = struct { id: u32, key: []const u8, code: []const u8, playable: bool, text: ?[]const u8 };
+
+fn cstrAt(bytes: []const u8, at: usize) ?[]const u8 {
+    if (at >= bytes.len) return null;
+    const end = std.mem.indexOfScalarPos(u8, bytes, at, 0) orelse return null;
+    if (end == at or end - at > 120) return null;
+    return bytes[at..end];
+}
+
+/// The avatar table: a column of ids (1011, 1021, 1031, ...), then two columns of offsets into a
+/// string blob (key, code name; 0xFFFFFFFF = none), then one byte per row (1 = playable), then
+/// the blob itself, starting with the first key. Found by that shape. Strings are copied with
+/// `gpa` too, so use an arena (they don't point into `bytes`).
+pub fn decodeAvatars(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]Avatar {
+    var i: usize = 0;
+    outer: while (i + 12 <= bytes.len) : (i += 4) {
+        if (word(bytes, i) != 1011 or word(bytes, i + 4) != 1021 or word(bytes, i + 8) != 1031) continue;
+        var n: usize = 0;
+        while (i + 4 * (n + 1) <= bytes.len and isCharId(word(bytes, i + 4 * n))) n += 1;
+        if (n < 20) continue;
+        const k_off = i + 4 * n;
+        const c_off = k_off + 4 * n;
+        const p_off = c_off + 4 * n;
+        const blob = p_off + n;
+        if (blob + 8 > bytes.len) continue;
+        if (word(bytes, k_off) != 0) continue;
+        for (0..n) |r| if (bytes[p_off + r] > 1) continue :outer;
+        if (!std.mem.startsWith(u8, bytes[blob..], "Avatar_")) continue;
+        const out = try gpa.alloc(Avatar, n);
+        errdefer gpa.free(out);
+        for (0..n) |r| {
+            const ko = word(bytes, k_off + 4 * r);
+            const co = word(bytes, c_off + 4 * r);
+            out[r] = .{
+                .id = word(bytes, i + 4 * r),
+                .key = if (ko == 0xFFFF_FFFF) "" else (cstrAt(bytes, blob + ko) orelse ""),
+                .code = if (co == 0xFFFF_FFFF) "" else (cstrAt(bytes, blob + co) orelse ""),
+                .playable = bytes[p_off + r] == 1,
+                .text = null,
+            };
+        }
+        // name texts: the exe also stores "key, text" pairs (Avatar_Female_Size02_Unagi_En, Miyabi)
+        for (out) |*av| {
+            if (av.key.len == 0) continue;
+            var pos: usize = 0;
+            while (std.mem.indexOfPos(u8, bytes, pos, av.key)) |at| : (pos = at + 1) {
+                if (at == 0 or bytes[at - 1] != 0) continue;
+                const after = at + av.key.len;
+                if (after >= bytes.len or bytes[after] != 0) continue;
+                const nx = cstrAt(bytes, after + 1) orelse continue;
+                if (!isKey(nx) and looksLikeName(nx)) {
+                    av.text = nx;
+                    break;
+                }
+            }
+        }
+        for (out) |*av| {
+            av.key = try gpa.dupe(u8, av.key);
+            av.code = try gpa.dupe(u8, av.code);
+            if (av.text) |t| av.text = try gpa.dupe(u8, t);
+        }
+        return out;
+    }
+    return error.TableNotFound;
+}
+
+// ---------------- Core Skill stats ----------------
+
+/// A character's Core Skill stats at each level (1..6): two (stat id, value) pairs, cumulative.
+/// Values are as stored: percent stats in 1/100 % (480 = 4.8%), Energy Regen in 1/100 (36 = 0.36).
+pub const Core = struct { id: u32, level: u8, stat1: u32, val1: u32, stat2: u32, val2: u32 };
+
+/// The Core table: a column of ids (each character 6 times), a level column 1..6, a column 2..7,
+/// then four words per row (stat, value, stat, value).
+pub fn decodeCores(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]Core {
+    var i: usize = 0;
+    outer: while (i + 4 * 12 <= bytes.len) : (i += 4) {
+        for (0..6) |k| if (word(bytes, i + 4 * k) != 1011) continue :outer;
+        if (word(bytes, i + 4 * 6) != 1021) continue;
+        var rows: usize = 0;
+        while (i + 4 * (rows + 1) <= bytes.len and isCharId(word(bytes, i + 4 * rows))) rows += 1;
+        if (rows % 6 != 0 or rows < 60) continue;
+        const l_off = i + 4 * rows;
+        const x_off = l_off + 4 * rows;
+        const v_off = x_off + 4 * rows;
+        if (v_off + 16 * rows > bytes.len) continue;
+        for (0..6) |k| {
+            if (word(bytes, l_off + 4 * k) != k + 1) continue :outer;
+            if (word(bytes, x_off + 4 * k) != k + 2) continue :outer;
+        }
+        // first stat must be a known stat id
+        if (word(bytes, v_off) < 10_000 or word(bytes, v_off) > 40_000) continue;
+        const out = try gpa.alloc(Core, rows);
+        for (0..rows) |r| out[r] = .{
+            .id = word(bytes, i + 4 * r),
+            .level = @intCast(word(bytes, l_off + 4 * r) & 0xff),
+            .stat1 = word(bytes, v_off + 16 * r),
+            .val1 = word(bytes, v_off + 16 * r + 4),
+            .stat2 = word(bytes, v_off + 16 * r + 8),
+            .val2 = word(bytes, v_off + 16 * r + 12),
+        };
+        return out;
+    }
+    return error.TableNotFound;
+}
+
+test "avatars and cores (put your remielle.exe in testdata/)" {
+    const io = std.testing.io;
+    const bytes = std.Io.Dir.cwd().readFileAlloc(io, "testdata/remielle.exe", std.testing.allocator, .limited(64 << 20)) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(bytes);
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const avs = decodeAvatars(arena.allocator(), bytes) catch |e| {
+        if (e == error.TableNotFound) return error.SkipZigTest;
+        return e;
+    };
+    var miyabi = false;
+    for (avs) |a| if (a.id == 1091) {
+        miyabi = true;
+        try std.testing.expect(a.playable);
+        try std.testing.expectEqualStrings("Avatar_Female_Size02_Unagi_En", a.key);
+        try std.testing.expectEqualStrings("Miyabi", a.text.?);
+    };
+    try std.testing.expect(miyabi);
+    const cores = try decodeCores(std.testing.allocator, bytes);
+    defer std.testing.allocator.free(cores);
+    // Anby, level 6: Impact +18, ATK +75
+    try std.testing.expectEqual(@as(u32, 12201), cores[5].stat1);
+    try std.testing.expectEqual(@as(u32, 18), cores[5].val1);
+    try std.testing.expectEqual(@as(u32, 75), cores[5].val2);
+}
+
+// ---------------- Deadly Assault / Shiyu Defense zones (server config `.hadal`) ----------------
+
+/// The server config's `.hadal.zones` entries: which battle zone each entrance opens.
+pub const Zone = struct { entrance: u32, id: u32 };
+
+/// Entrance names and their numbers (Remielle's Configuration.Hadal.EntranceId).
+pub const entrances = [_]struct { name: []const u8, value: u32 }{
+    .{ .name = "free_training", .value = 901 },
+    .{ .name = "hadal_zone_stable", .value = 2 },
+    .{ .name = "hadal_zone_scheduled_1", .value = 1 },
+    .{ .name = "hadal_zone_scheduled_2", .value = 13 },
+    .{ .name = "hadal_zone_scheduled_3", .value = 14 },
+    .{ .name = "hadal_zone_defensive", .value = 3 },
+    .{ .name = "hadal_zone_ambush", .value = 4 },
+    .{ .name = "boss_challenge_trial_1", .value = 9 },
+    .{ .name = "boss_challenge_trial_2", .value = 10 },
+    .{ .name = "boss_challenge_trial_3", .value = 11 },
+    .{ .name = "boss_challenge_adversity_1", .value = 16 },
+    .{ .name = "boss_challenge_adversity_2", .value = 17 },
+    .{ .name = "boss_challenge_adversity_3", .value = 18 },
+    .{ .name = "boss_challenge_adversity_4", .value = 19 },
+};
+pub fn entranceName(v: u32) ?[]const u8 {
+    for (entrances) |e| if (e.value == v) return e.name;
+    return null;
+}
+pub fn entranceValue(n: []const u8) ?u32 {
+    for (entrances) |e| if (std.mem.eql(u8, e.name, n)) return e.value;
+    return null;
+}
+
+/// Remielle's built-in zone list (used when remielle.zon has no `.hadal`): (entrance, id) pairs
+/// one after another, 10+ of them, all known entrances.
+pub fn decodeHadalDefaults(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]Zone {
+    var i: usize = 0;
+    while (i + 8 * 10 <= bytes.len) : (i += 4) {
+        var k: usize = 0;
+        while (i + 8 * (k + 1) <= bytes.len) : (k += 1) {
+            const e = word(bytes, i + 8 * k);
+            const id = word(bytes, i + 8 * k + 4);
+            if (entranceName(e) == null or id < 1000 or id > 99_999_999) break;
+        }
+        if (k < 10) continue;
+        const out = try gpa.alloc(Zone, k);
+        for (0..k) |r| out[r] = .{ .entrance = word(bytes, i + 8 * r), .id = word(bytes, i + 8 * r + 4) };
+        return out;
+    }
+    return error.TableNotFound;
+}
+
+/// Every battle zone id the exe's game data has: a long sorted column of zone ids that holds
+/// 61001 (Shiyu's stable zone). Returned once each, sorted.
+pub fn decodeZoneIds(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]u32 {
+    var i: usize = 0;
+    while (i + 4 <= bytes.len) : (i += 4) {
+        if (word(bytes, i) != 61001) continue;
+        var s = i;
+        while (s >= 4 and word(bytes, s - 4) <= word(bytes, s) and word(bytes, s - 4) >= 1000) s -= 4;
+        var e = i;
+        while (e + 8 <= bytes.len and word(bytes, e + 4) >= word(bytes, e) and word(bytes, e + 4) < 100_000_000) e += 4;
+        const n = (e - s) / 4 + 1;
+        if (n < 200) continue;
+        var out: std.ArrayList(u32) = .empty;
+        errdefer out.deinit(gpa);
+        var k = s;
+        while (k <= e) : (k += 4) {
+            const v = word(bytes, k);
+            if (out.items.len == 0 or out.items[out.items.len - 1] != v) try out.append(gpa, v);
+        }
+        return out.toOwnedSlice(gpa);
+    }
+    return error.TableNotFound;
+}
+
+test "hadal zones (put your remielle.exe in testdata/)" {
+    const io = std.testing.io;
+    const bytes = std.Io.Dir.cwd().readFileAlloc(io, "testdata/remielle.exe", std.testing.allocator, .limited(64 << 20)) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(bytes);
+    const d = decodeHadalDefaults(std.testing.allocator, bytes) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(d);
+    try std.testing.expectEqual(@as(usize, 14), d.len);
+    const ids = try decodeZoneIds(std.testing.allocator, bytes);
+    defer std.testing.allocator.free(ids);
+    try std.testing.expect(std.mem.indexOfScalar(u32, ids, 61001) != null);
+}
+
+// ---------------- Potential (AvatarSpecialAwaken) ----------------
+
+/// A character that has Potential, and its highest level.
+pub const Potential = struct { avatar: u32, max: u32 };
+
+/// The Potential table: an id column (avatar * 100 + level - 1), an avatar id column, and a
+/// level column (1..6), one row per level. Returns each character once with its top level.
+pub fn decodePotential(gpa: std.mem.Allocator, bytes: []const u8) DecodeError![]Potential {
+    var i: usize = 0;
+    outer: while (i + 16 <= bytes.len) : (i += 4) {
+        const v = word(bytes, i);
+        if (v % 100 != 0 or !isCharId(v / 100) or word(bytes, i + 4) != v + 1) continue;
+        var n: usize = 0;
+        while (i + 4 * (n + 1) <= bytes.len) : (n += 1) {
+            const x = word(bytes, i + 4 * n);
+            if (!isCharId(x / 100) or x / 100 < 1000 or x / 100 > 9999) break;
+        }
+        if (n < 6 or n > 2000 or i + 12 * n > bytes.len) continue;
+        for (0..n) |r| {
+            const id = word(bytes, i + 4 * r);
+            if (word(bytes, i + 4 * n + 4 * r) != id / 100) continue :outer;
+            const lv = word(bytes, i + 8 * n + 4 * r);
+            if (lv < 1 or lv > 20 or lv != id % 100 + 1) continue :outer;
+        }
+        var out: std.ArrayList(Potential) = .empty;
+        errdefer out.deinit(gpa);
+        for (0..n) |r| {
+            const av = word(bytes, i + 4 * n + 4 * r);
+            const lv = word(bytes, i + 8 * n + 4 * r);
+            if (out.items.len > 0 and out.items[out.items.len - 1].avatar == av) {
+                out.items[out.items.len - 1].max = @max(out.items[out.items.len - 1].max, lv);
+            } else try out.append(gpa, .{ .avatar = av, .max = lv });
+        }
+        return out.toOwnedSlice(gpa);
+    }
+    return error.TableNotFound;
+}
+
+test "potential (put your remielle.exe in testdata/)" {
+    const io = std.testing.io;
+    const bytes = std.Io.Dir.cwd().readFileAlloc(io, "testdata/remielle.exe", std.testing.allocator, .limited(64 << 20)) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(bytes);
+    const p = decodePotential(std.testing.allocator, bytes) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(p);
+    try std.testing.expectEqual(@as(usize, 13), p.len);
+    try std.testing.expectEqual(@as(u32, 1021), p[0].avatar);
+    try std.testing.expectEqual(@as(u32, 6), p[0].max);
+}
+
+/// The text the exe pairs with a text key ("Item_Weapon_S_1671_Name" -> "Lost Pearl of the
+/// Ocean's Heart"): the string right after the key, when it isn't another key.
+pub fn textFor(bytes: []const u8, key: []const u8) ?[]const u8 {
+    var pos: usize = 0;
+    while (std.mem.indexOfPos(u8, bytes, pos, key)) |at| : (pos = at + 1) {
+        if (at == 0 or bytes[at - 1] != 0) continue;
+        const after = at + key.len;
+        if (after >= bytes.len or bytes[after] != 0) continue;
+        const nx = cstrAt(bytes, after + 1) orelse continue;
+        if (!isKey(nx) and looksLikeName(nx)) return nx;
+    }
+    return null;
+}
+
+/// The text key the exe uses for a W-Engine's name: exclusive ones by owner
+/// (Item_Weapon_S_1671_Name), the rest by number (Item_Weapon_A_Common_24_Name).
+pub fn wengNameKey(buf: []u8, w: WEngine) ?[]const u8 {
+    const r: u8 = w.rarity();
+    if (w.owner != 0) return std.fmt.bufPrint(buf, "Item_Weapon_{c}_{d}_Name", .{ r, w.owner }) catch null;
+    return std.fmt.bufPrint(buf, "Item_Weapon_{c}_Common_{d:0>2}_Name", .{ r, w.id % 1000 }) catch null;
+}
+
+/// The server's own default name ending in `suffix` ("-storage" for its storage folder, ".zon"
+/// for its config file), as stored in the exe: a NUL-terminated name like "remielle-storage".
+/// null unless the exe has exactly one such name (then it's a guess, and the caller decides).
+pub fn defaultName(bytes: []const u8, suffix: []const u8) ?[]const u8 {
+    var found: ?[]const u8 = null;
+    var pos: usize = 0;
+    while (std.mem.indexOfPos(u8, bytes, pos, suffix)) |at| : (pos = at + 1) {
+        const end = at + suffix.len;
+        if (end >= bytes.len or bytes[end] != 0) continue;
+        var s = at;
+        while (s > 0 and (std.ascii.isLower(bytes[s - 1]) or std.ascii.isDigit(bytes[s - 1]) or bytes[s - 1] == '_')) s -= 1;
+        if (at - s < 2 or at - s > 40) continue;
+        if (s > 0 and (bytes[s - 1] == '.' or bytes[s - 1] == '-' or bytes[s - 1] == '/' or bytes[s - 1] == '\\' or std.ascii.isAlphanumeric(bytes[s - 1]))) continue;
+        const name = bytes[s..end];
+        if (found) |f| {
+            if (!std.mem.eql(u8, f, name)) return null;
+        } else found = name;
+    }
+    return found;
+}
+
+test "the server's storage folder and config names come from the exe" {
+    const bytes = std.Io.Dir.cwd().readFileAlloc(std.testing.io, "testdata/remielle.exe", std.testing.allocator, .limited(64 << 20)) catch return error.SkipZigTest;
+    defer std.testing.allocator.free(bytes);
+    try std.testing.expectEqualStrings("remielle-storage", defaultName(bytes, "-storage").?);
+    try std.testing.expectEqualStrings("remielle.zon", defaultName(bytes, ".zon").?);
+    try std.testing.expect(defaultName("\x00\x01cecilia-storage\x00..\x00\x02cecilia.zon\x00", "-storage") != null);
+    try std.testing.expectEqualStrings("cecilia.zon", defaultName("\x00\x01cecilia-storage\x00..\x00\x02cecilia.zon\x00", ".zon").?);
+    try std.testing.expect(defaultName("\x01a-storage\x00\x01bb-storage\x00\x01cc-storage\x00", "-storage") == null);
 }

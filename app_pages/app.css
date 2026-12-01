@@ -1,0 +1,59 @@
+/* App tools page styles (the site's own styles are loaded into #siteCss at start) */
+/* App tools: only what the site doesn't already have */
+.at-view{display:none}.at-view.on{display:block}
+.at-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.at-sum{font-size:.95rem;margin:10px 0 0}
+.at-sum b.bad{color:var(--warn)}.at-sum b.ok{color:#3fb950}
+.at-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:.88rem}
+.at-table th{text-align:left;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--border)}
+.at-table td{padding:7px 8px;border-bottom:1px solid #ffffff10;vertical-align:top}
+.at-table td.ln{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.at-sev{font-size:.72rem;font-weight:800;letter-spacing:.04em;padding:1px 6px;text-transform:uppercase}
+.at-sev.error{background:var(--warn);color:#2b0a06}.at-sev.check{background:#f5b301;color:#1b1400}
+.at-table td.fx{white-space:nowrap}
+.at-table td.fx button,.at-table td.fx select{padding:4px 8px;font-size:.85rem}
+.at-table td.fx select{width:auto;max-width:220px}
+.at-empty{color:var(--muted);font-size:.9rem;padding:10px 0}
+.at-warn{border:1px solid #f5b301;color:#f5b301;padding:8px 12px;font-size:.88rem;margin:0 0 12px}
+.at-path{font-family:Consolas,ui-monospace,monospace;font-size:.85rem;color:var(--muted);word-break:break-all}
+.at-msg{margin-top:10px;font-size:.88rem;min-height:1.2em;white-space:pre-wrap}
+.at-msg.ok{color:#3fb950}.at-msg.bad{color:var(--warn)}
+.at-backups{margin-top:8px}
+.at-backups .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ffffff10;font-family:Consolas,ui-monospace,monospace;font-size:.85rem}
+.at-backups .row button{font-family:inherit;padding:4px 10px}
+.hide{display:none!important}
+.at-table td.pic{width:40px;padding:3px 6px}
+.at-table td.pic img{width:34px;height:34px;object-fit:contain;display:block}
+.at-table td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.at-table th.num{text-align:right}
+.at-rk{font-size:.72rem;font-weight:800;padding:1px 6px}
+.at-rk.S{background:#f5b301;color:#1b1400}.at-rk.A{background:#a46bff;color:#fff}.at-rk.B{background:#3d8bff;color:#fff}
+.at-muted{color:var(--muted)}
+/* wide like the site's Builder; Game save in two columns */
+main{max-width:min(1400px,calc(100vw - 32px))}
+.at-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+.at-cols > .card{margin-bottom:16px}
+.at-gap{margin-top:18px}
+@media (max-width:900px){.at-cols{grid-template-columns:1fr}}
+
+/* setup + status bar */
+.at-status{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:0 0 12px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:#ffffff06;font-size:.85rem}
+.at-status .it{display:inline-flex;gap:6px;align-items:center;min-width:0}
+.at-status .k{color:var(--muted)}
+.at-status .v{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.at-status .ok{color:#5fd38a}.at-status .no{color:var(--warn)}.at-status .off{color:var(--muted)}
+.at-status button{padding:3px 10px;font-size:.8rem}
+
+/* buttons: clearly off when they can't do anything; locked while the app works */
+button:disabled{opacity:.45;cursor:not-allowed}
+button.working{opacity:.6;cursor:progress;pointer-events:none}
+.at-table th[aria-sort="ascending"]::after{content:" \25B2";font-size:.65rem}
+.at-table th[aria-sort="descending"]::after{content:" \25BC";font-size:.65rem}
+
+/* the one message line */
+.at-msg-main{margin:0 0 12px;min-height:0;padding:0 2px}
+.at-msg-main.ok,.at-msg-main.bad{padding:8px 12px;border-radius:8px;border:1px solid}
+/* stays in view while scrolled (the button you clicked may be far down) */
+.at-msg-main.ok,.at-msg-main.bad{position:sticky;top:8px;z-index:50;box-shadow:0 6px 18px #0008}
+.at-msg-main.ok{border-color:#3fb95088;background:#13261a}
+.at-msg-main.bad{border-color:#ff7b7288;background:#2c1614}
