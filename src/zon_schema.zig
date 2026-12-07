@@ -30,11 +30,56 @@ pub const days = [_][]const u8{ "sunday", "monday", "tuesday", "wednesday", "thu
 pub const periods = [_][]const u8{ "morning", "afternoon", "evening", "night" };
 pub const weapon_status = [_][]const u8{ "locked", "unlocked_disabled", "unlocked_enabled" };
 pub const rarities = [_][]const u8{ "s", "a", "b" };
+/// A character's name as people say it. The server names a character by the exe's text for it,
+/// and when the exe has none, by the text key itself (Avatar_Female_Size03_Kafka_En): that is
+/// "Kafka". Anything else comes back as it is.
+pub fn readable(name: []const u8) []const u8 {
+    const pre = [_][]const u8{ "Avatar_Female_Size", "Avatar_Male_Size" };
+    for (pre) |p| {
+        if (!std.mem.startsWith(u8, name, p) or !std.mem.endsWith(u8, name, "_En")) continue;
+        const rest = name[p.len .. name.len - 3]; // "03_Kafka"
+        const us = std.mem.indexOfScalar(u8, rest, '_') orelse continue;
+        if (us + 1 >= rest.len) continue;
+        return rest[us + 1 ..];
+    }
+    return name;
+}
+
+/// Text with every character key in it (Avatar_..._En) said readably ("Kafka"; underscores
+/// in a name become spaces).
+pub fn readableText(a: std.mem.Allocator, text: []const u8) ![]const u8 {
+    if (std.mem.indexOf(u8, text, "Avatar_") == null) return text;
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < text.len) {
+        if (std.mem.startsWith(u8, text[i..], "Avatar_")) {
+            var j = i;
+            while (j < text.len and (std.ascii.isAlphanumeric(text[j]) or text[j] == '_')) j += 1;
+            const r = readable(text[i..j]);
+            if (r.len != j - i) {
+                for (r) |ch| try out.append(a, if (ch == '_') ' ' else ch);
+                i = j;
+                continue;
+            }
+        }
+        try out.append(a, text[i]);
+        i += 1;
+    }
+    return out.items;
+}
+
+/// The same character under the spelling `list` uses ("Kafka" <-> Avatar_Female_Size03_Kafka_En),
+/// whichever way the server exe names it now; null when there's none.
+pub fn sameCharacter(list: []const []const u8, name: []const u8) ?[]const u8 {
+    const want = readable(name);
+    for (list) |n| if (!std.mem.eql(u8, n, name) and std.ascii.eqlIgnoreCase(readable(n), want)) return n;
+    return null;
+}
+
 /// Names a newer remielle.exe changed (old -> new). Saves made before keep the old ones,
-/// which the new server rejects; Fix renames them.
+/// which the new server rejects; Fix renames them. (Characters named by a text key are found
+/// by sameCharacter instead, from the exe's own list.)
 pub const renames = [_]struct { old: []const u8, new: []const u8 }{
-    .{ .old = "Kafka", .new = "Avatar_Female_Size03_Kafka_En" },
-    .{ .old = "Robin", .new = "Avatar_Female_Size02_Robin_En" },
     .{ .old = "Elegy of the Spider Molt", .new = "Requiem Araneae" },
     .{ .old = "Starflow Spectrum", .new = "Iridescent Starsong" },
     .{ .old = "Crimson Wing Nocturne", .new = "Bloodwing Nocturne" },

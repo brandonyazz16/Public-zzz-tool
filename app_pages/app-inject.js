@@ -166,6 +166,7 @@
     } catch (e) { line("Compared with the site", "couldn't", "warn"); }
     fill.style.width = "100%";
     now.textContent = "Done";
+    try { localStorage.setItem("zzz_last_scan", [...list.children].map(li => li.children[0].textContent + ": " + li.children[1].textContent).join("\n")); } catch (e) {}
     await pause(n0(ov) ? 1400 : 900);
     ov.style.opacity = "0";
     await pause(350);

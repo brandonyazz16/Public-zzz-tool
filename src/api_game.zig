@@ -143,11 +143,16 @@ pub fn setExe(path: []const u8) !void {
     if (exe_abs) |old| api.gpa.free(old);
     exe_abs = abs;
     folder = std.fs.path.dirname(abs) orelse ".";
-    // remembered for next time
+    // remembered for next time (if that fails, the pick still works now and the app says so)
     const keep = try std.fs.path.join(api.gpa, &.{ api.data_dir, "remielle-path.txt" });
     defer api.gpa.free(keep);
-    std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = keep, .data = abs }) catch {};
+    remember_failed = false;
+    std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = keep, .data = abs }) catch {
+        remember_failed = true;
+    };
 }
+/// the last picked server exe couldn't be saved for next time
+var remember_failed = false;
 
 /// remielle.exe: the one picked last time, else one in the current folder.
 pub fn findExe() void {
@@ -239,6 +244,7 @@ pub fn gameApi(path: []const u8, body: []const u8) !api.Response {
         if (plat_open_file(filter, &out, out.len) == 0) return gameState(a, "", true);
         const p = std.mem.sliceTo(&out, 0);
         setExe(p) catch |e| return gameState(a, try std.fmt.allocPrint(a, "Couldn't use that file ({s}).", .{@errorName(e)}), false);
+        if (remember_failed) return gameState(a, "Picked - but the app couldn't save it for next time (its data folder isn't writable), so you'll have to pick it again after a restart.", false);
         return gameState(a, "", true);
     }
     if (std.mem.eql(u8, path, "/gate-bypass")) {
@@ -261,7 +267,8 @@ pub fn gameApi(path: []const u8, body: []const u8) !api.Response {
     }
     if (std.mem.eql(u8, path, "/clear-source")) {
         const keep = try std.fs.path.join(a, &.{ api.data_dir, "source-path.txt" });
-        std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = keep, .data = "" }) catch {};
+        std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = keep, .data = "" }) catch |e|
+            return gameState(a, try std.fmt.allocPrint(a, "Couldn't forget it ({s}) - nothing was changed.", .{@errorName(e)}), false);
         dt.forget();
         return gameState(a, "Source folder forgotten. The app uses the saved copy of its layout.", true);
     }

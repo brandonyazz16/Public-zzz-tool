@@ -120,11 +120,7 @@ pub fn endgameApi(path: []const u8, body: []const u8) !api.Response {
         try blk.appendSlice(a, "    } },");
         if (n == 0) return api.json(.{ .ok = false, .message = "Nothing to save." });
         const text = writeHadal(a, old, blk.items) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "{s} couldn't be read as a config file - nothing was changed.", .{cn}) });
-        if (old) |o| {
-            const bak = try std.fs.path.join(a, &.{ gm.folder, try std.fmt.allocPrint(a, "{s}.bak", .{cn}) });
-            std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = bak, .data = o }) catch {};
-        }
-        std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = cfg, .data = text }) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "Couldn't write {s}.", .{cn}) });
+        if (try replaceConfig(a, cfg, cn, old, text)) |err| return api.json(.{ .ok = false, .message = err });
         message = if (old != null) try std.fmt.allocPrint(a, "Saved to {s} (the old one is {s}.bak). Restart the server, then log out and back in.", .{cn, cn}) else try std.fmt.allocPrint(a, "Saved: {s} created next to the server exe. Restart the server, then log out and back in.", .{cn});
         return endgameState(a, message, ok, try std.Io.Dir.cwd().readFileAlloc(api.io, cfg, a, .limited(4 << 20)));
     }
@@ -141,11 +137,7 @@ pub fn endgameApi(path: []const u8, body: []const u8) !api.Response {
         }
         try blk.appendSlice(a, "    } },");
         const text = writeHadal(a, old, blk.items) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "{s} couldn't be read as a config file - nothing was changed.", .{cn}) });
-        if (old) |o| {
-            const bak = try std.fs.path.join(a, &.{ gm.folder, try std.fmt.allocPrint(a, "{s}.bak", .{cn}) });
-            std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = bak, .data = o }) catch {};
-        }
-        std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = cfg, .data = text }) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "Couldn't write {s}.", .{cn}) });
+        if (try replaceConfig(a, cfg, cn, old, text)) |err| return api.json(.{ .ok = false, .message = err });
         return endgameState(a, if (old != null) try std.fmt.allocPrint(a, "{s} now has the newest zones (old one kept as {s}.bak). Restart the server, then log out and back in.", .{cn, cn}) else try std.fmt.allocPrint(a, "{s} created with the newest zones. Restart the server, then log out and back in.", .{cn}), true, text);
     }
     if (std.mem.eql(u8, path, "/restore-backup")) {
@@ -153,24 +145,59 @@ pub fn endgameApi(path: []const u8, body: []const u8) !api.Response {
         const bak = try std.fs.path.join(a, &.{ gm.folder, try std.fmt.allocPrint(a, "{s}.bak", .{cn}) });
         const prev = std.Io.Dir.cwd().readFileAlloc(api.io, bak, a, .limited(4 << 20)) catch
             return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "There's no {s}.bak to restore.", .{cn}) });
-        if (old) |o| std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = bak, .data = o }) catch
-            return api.json(.{ .ok = false, .message = "Couldn't keep the current config as the backup - nothing was changed." });
-        std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = cfg, .data = prev }) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "Couldn't write {s}.", .{cn}) });
+        // (the current one becomes the .bak and gets a dated copy too)
+        if (try replaceConfig(a, cfg, cn, old, prev)) |err| return api.json(.{ .ok = false, .message = err });
         return endgameState(a, try std.fmt.allocPrint(a, "The previous {s} is back (the one it replaced is now {s}.bak). Restart the server.", .{ cn, cn }), true, prev);
     }
     if (std.mem.eql(u8, path, "/reset")) {
         // back to the server's built-in list: take .hadal out of the server config
         if (old) |o| if (std.mem.indexOf(u8, o, ".hadal") != null) {
             const text = writeHadal(a, o, "") catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "{s} couldn't be read - nothing was changed.", .{cn}) });
-            const bak = try std.fs.path.join(a, &.{ gm.folder, try std.fmt.allocPrint(a, "{s}.bak", .{cn}) });
-            std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = bak, .data = o }) catch {};
-            std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = cfg, .data = text }) catch return api.json(.{ .ok = false, .message = try std.fmt.allocPrint(a, "Couldn't write {s}.", .{cn}) });
+            if (try replaceConfig(a, cfg, cn, o, text)) |err| return api.json(.{ .ok = false, .message = err });
             return endgameState(a, try std.fmt.allocPrint(a, "Back to the server's built-in list (old {s} kept as {s}.bak). Restart the server.", .{cn, cn}), true, text);
         };
         ok = true;
         message = "Already on the server's built-in list.";
     }
     return endgameState(a, message, ok, old);
+}
+
+/// Replaces the server config safely: the current one is kept first (as <name>.bak, which
+/// "Restore the previous config" uses, and as a dated copy in zzz-zon-tool/config-backups that is
+/// never overwritten), then the new text is written next to it and swapped in, so a crash can't
+/// leave half a file. Returns a message when something failed; then nothing was changed.
+fn replaceConfig(a: std.mem.Allocator, cfg: []const u8, cn: []const u8, old: ?[]const u8, text: []const u8) !?[]const u8 {
+    const d = std.Io.Dir.cwd();
+    if (old) |o| {
+        const dir = try std.fs.path.join(a, &.{ gm.folder, "zzz-zon-tool", "config-backups" });
+        d.createDirPath(api.io, dir) catch return try std.fmt.allocPrint(a, "Couldn't make the backup folder for {s} - nothing was changed.", .{cn});
+        const secs: u64 = @intCast(@max(0, std.Io.Clock.real.now(api.io).toSeconds()));
+        const es = std.time.epoch.EpochSeconds{ .secs = secs };
+        const yd = es.getEpochDay().calculateYearDay();
+        const md = yd.calculateMonthDay();
+        const ds = es.getDaySeconds();
+        var n: u32 = 0;
+        const dated = while (true) : (n += 1) {
+            const name = try std.fmt.allocPrint(a, "{s}.{d:0>4}-{d:0>2}-{d:0>2}_{d:0>2}-{d:0>2}-{d:0>2}{s}{s}.bak", .{ cn, yd.year, md.month.numeric(), md.day_index + 1, ds.getHoursIntoDay(), ds.getMinutesIntoHour(), ds.getSecondsIntoMinute(), if (n == 0) "" else "-", if (n == 0) "" else try std.fmt.allocPrint(a, "{d}", .{n}) });
+            const full = try std.fs.path.join(a, &.{ dir, name });
+            if (d.access(api.io, full, .{})) |_| continue else |_| break full;
+        };
+        writeSwap(a, dated, o) catch return try std.fmt.allocPrint(a, "Couldn't back up {s} - nothing was changed.", .{cn});
+        const bak = try std.fs.path.join(a, &.{ gm.folder, try std.fmt.allocPrint(a, "{s}.bak", .{cn}) });
+        writeSwap(a, bak, o) catch return try std.fmt.allocPrint(a, "Couldn't write {s}.bak - nothing was changed.", .{cn});
+    }
+    writeSwap(a, cfg, text) catch return try std.fmt.allocPrint(a, "Couldn't write {s} - it wasn't changed.", .{cn});
+    return null;
+}
+
+/// Writes `path` whole: to path.tmp first, then swapped in.
+fn writeSwap(a: std.mem.Allocator, path: []const u8, data: []const u8) !void {
+    const tmp = try std.fmt.allocPrint(a, "{s}.tmp", .{path});
+    try std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = tmp, .data = data });
+    std.Io.Dir.cwd().rename(tmp, std.Io.Dir.cwd(), path, api.io) catch |e| {
+        std.Io.Dir.cwd().deleteFile(api.io, tmp) catch {};
+        return e;
+    };
 }
 
 pub fn endgameState(a: std.mem.Allocator, message: []const u8, ok: bool, text: ?[]const u8) !api.Response {

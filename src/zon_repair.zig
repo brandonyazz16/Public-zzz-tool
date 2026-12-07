@@ -65,7 +65,9 @@ pub fn pickRepair(gpa: std.mem.Allocator, a: std.mem.Allocator, src: [:0]const u
     var best: ?zc.Fix = null;
     var best_score: u64 = std.math.maxInt(u64);
     var seen: usize = 0;
-    for (cands) |fx| {
+    // each try re-reads the whole file: a bounded number keeps a badly broken (or huge) file fast
+    for (cands, 0..) |fx, tried| {
+        if (tried >= 300) break;
         const fixed = try applyFix(a, src, fx);
         if (!zc.parsesClean(gpa, fixed)) continue;
         const mm = try indentMismatches(a, fixed);

@@ -188,6 +188,7 @@ pub fn api(path: []const u8, body: []const u8) !Response {
     if (std.mem.startsWith(u8, path, "/check/")) return ck.check(path[6..], body);
     if (std.mem.startsWith(u8, path, "/game/")) return gm.gameApi(path[5..], body);
     if (std.mem.eql(u8, path, "/data")) return dt.dataApi();
+    if (std.mem.eql(u8, path, "/lookup")) return dt.lookupApi();
     if (std.mem.eql(u8, path, "/scan")) return dt.scanApi();
     if (std.mem.startsWith(u8, path, "/endgame")) return eg.endgameApi(path[8..], body);
     if (std.mem.eql(u8, path, "/zoom")) {

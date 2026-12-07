@@ -297,6 +297,13 @@ pub const Found = struct {
         return std.mem.readInt(u32, c[row * s ..][0..4], .little);
     }
 
+    /// A 1-byte column value at a row (bool).
+    pub fn byte(f: Found, bytes: []const u8, name: []const u8, row: usize) ?u8 {
+        const c = f.column(bytes, name) orelse return null;
+        if (row >= f.count or f.size(name) != 1) return null;
+        return c[row];
+    }
+
     /// A String column's text at a row.
     pub fn string(f: Found, bytes: []const u8, name: []const u8, row: usize) ?[]const u8 {
         const v = f.word(bytes, name, row) orelse return null;
@@ -428,6 +435,22 @@ pub fn zoneEntrances(a: std.mem.Allocator, bytes: []const u8, found: []const Fou
         const e = f.word(bytes, "entrance_id", r) orelse return null;
         if (out.items.len > 0 and out.items[out.items.len - 1].id == id) continue;
         out.append(a, .{ .entrance = e, .id = id }) catch return null;
+    }
+    return out.items;
+}
+
+/// The characters a .zon can name, exactly as the server builds the list: every unlockable row of
+/// AvatarBase, named by the exe's text for its code name, or by the code name itself when the exe
+/// has no text for it (Avatar_Female_Size03_Kafka_En). Null when the table can't be read.
+pub fn characterNames(a: std.mem.Allocator, bytes: []const u8, found: []const Found) ?[]const []const u8 {
+    const f = get(found, "AvatarBase") orelse return null;
+    var out: std.ArrayList([]const u8) = .empty;
+    for (0..f.count) |r| {
+        const unlock = f.byte(bytes, "unlockable", r) orelse return null;
+        if (unlock == 0) continue;
+        const code = f.string(bytes, "code_name", r) orelse return null;
+        if (code.len == 0) continue;
+        out.append(a, exe_data.textFor(bytes, code) orelse code) catch return null;
     }
     return out.items;
 }
@@ -695,5 +718,4 @@ test "the built-in layout on an older exe: what it finds reads the same as the o
     var ids: std.ArrayList(u32) = .empty;
     for (old_st) |s| try ids.append(a, s.id);
     if (stats(a, bytes, found, ids.items)) |ex| try tt.expectEqualSlices(exe_data.Stats, old_st, ex);
-    std.debug.print("built-in layout, older exe: {d} of {d} tables found\n", .{ found.len, l.tables.len });
 }

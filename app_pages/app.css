@@ -46,6 +46,9 @@ main{max-width:min(1400px,calc(100vw - 32px))}
 
 /* buttons: clearly off when they can't do anything; locked while the app works */
 button:disabled{opacity:.45;cursor:not-allowed}
+/* a switched-off main button looks switched off, not half lit */
+button.primary:disabled,button.primary:disabled:hover{background:#232b3b;border-color:var(--border);color:var(--muted);box-shadow:none;opacity:.7}
+#eList select{width:min(100%,520px)}
 button.working{opacity:.6;cursor:progress;pointer-events:none}
 .at-table th[aria-sort="ascending"]::after{content:" \25B2";font-size:.65rem}
 .at-table th[aria-sort="descending"]::after{content:" \25BC";font-size:.65rem}
@@ -57,3 +60,11 @@ button.working{opacity:.6;cursor:progress;pointer-events:none}
 .at-msg-main.ok,.at-msg-main.bad{position:sticky;top:8px;z-index:50;box-shadow:0 6px 18px #0008}
 .at-msg-main.ok{border-color:#3fb95088;background:#13261a}
 .at-msg-main.bad{border-color:#ff7b7288;background:#2c1614}
+
+/* Game data: Characters and W-Engines fold (click the heading) */
+details.dSec{margin-top:18px}
+details.dSec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.dSec>summary::-webkit-details-marker{display:none}
+details.dSec>summary::before{content:"\25B8";color:var(--muted);transition:transform .15s}
+details.dSec[open]>summary::before{transform:rotate(90deg)}
+details.dSec>summary h2{margin:0}

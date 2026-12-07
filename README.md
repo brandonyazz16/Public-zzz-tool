@@ -99,8 +99,21 @@ makes `zig-out/zzz-zon-tool-windows.zip` (about 180 MB): unzip it anywhere and r
   is gone later, the copy the app saved from it is used, then the copy built into the app, then
   the old way of reading. A source folder from another version than your server exe is named in
   Game data and Exe vs site.
-- **Endgame**: which Deadly Assault / Shiyu Defense battle each entrance opens, saved in the
-  server's config (its name comes from the server exe: `remielle.zon`, `cecilia.zon`, ...).
+- **Characters** Check file accepts come from your server exe itself, the way the server builds
+  its list: its character table (exact layout first, then found by its shape), named by the exe's
+  text, or by the text key when there is none (`Avatar_Female_Size03_Kafka_En`, shown as "Kafka").
+  Every character seen is saved (`characters-known.json` in the app's data folder); if an exe
+  can't be read, that list plus the built-in one is used. A new character works without an app
+  update.
+- **Save a report** (top bar): one text file with the app and site versions, the server exe and
+  source folder checks, the last loading screen and the last messages. Send it when something goes
+  wrong instead of explaining. Your saves and .zon files aren't in it.
+- **Look up**: one search over everything a .zon can name, read from your server exe - characters,
+  W-Engines, disc pieces, spawn places, Deadly Assault zones (normal / adversity) - each with the
+  exact .zon line and a Copy button. Read-only.
+- **Endgame**: which Deadly Assault battle each slot opens (Floor 1-3, Adversity 1-2), saved in
+  the server's config (its name comes from the server exe: `remielle.zon`, `cecilia.zon`, ...).
+  Every config it replaces is kept: `<config>.bak` and a dated copy in `zzz-zon-tool/config-backups`.
 
 The server has been renamed before, so the app never assumes its file names: the storage folder
 (`remielle-storage`, `cecilia-storage`, ...) and the config file are read from the server exe.

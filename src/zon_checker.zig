@@ -26,7 +26,7 @@ pub const Checker = struct {
     }
     pub fn add(c: *Checker, sev: zc.Severity, at: Zoir.Node.Index, fix: ?zc.Fix, comptime fmt: []const u8, args: anytype) !void {
         const l = c.loc(at);
-        try c.out.append(c.a, .{ .sev = sev, .line = l.line, .col = l.col, .msg = try std.fmt.allocPrint(c.a, fmt, args), .fix = fix });
+        try c.out.append(c.a, .{ .sev = sev, .line = l.line, .col = l.col, .msg = try sch.readableText(c.a, try std.fmt.allocPrint(c.a, fmt, args)), .fix = fix });
     }
     /// line of the closing brace of a struct/array node (last token)
     pub fn closeLine(c: *Checker, idx: Zoir.Node.Index) u32 {
@@ -119,7 +119,12 @@ pub const Checker = struct {
                     const have = for (st.names) |n| {
                         if (std.mem.eql(u8, n.get(c.zoir), fd.name)) break true;
                     } else false;
-                    if (have or fd.newer) continue;
+                    if (have) continue;
+                    const kn = @tagName(kind);
+                    const needed = fd.newer and fd.default != null and for (zc.required_newer) |r| {
+                        if (r.len == kn.len + 1 + fd.name.len and std.mem.startsWith(u8, r, kn) and r[kn.len] == '.' and std.mem.endsWith(u8, r, fd.name)) break true;
+                    } else false;
+                    if (fd.newer and !needed) continue;
                     const close_tok = c.tree.lastToken(node.getAstNode(c.zoir));
                     const open_tok = c.tree.firstToken(node.getAstNode(c.zoir));
                     const cl = c.tree.tokenLocation(0, close_tok);
@@ -130,6 +135,11 @@ pub const Checker = struct {
                         const close_line_text = c.tree.source[cl.line_start..cl.line_end];
                         const ind = rep.indentOf(close_line_text) + 4;
                         fix = .{ .insert_line = .{ .line = @intCast(cl.line + 1), .text = try std.fmt.allocPrint(c.a, "{s}.{s} = {s},", .{ try rep.spaces(c.a, ind), try sch.fieldText(c.a, fd.name), fd.default.? }) } };
+                    }
+                    if (needed) {
+                        const ln = c.loc(node);
+                        try c.out.append(c.a, .{ .sev = .err, .soft = true, .line = ln.line, .col = ln.col, .fix = fix, .msg = try std.fmt.allocPrint(c.a, "missing field '{s}' - your server needs it in every {s} ({s} = {s} when unused){s}", .{ fd.name, kn, fd.name, fd.default.?, if (fix != null) "" else " - add it by hand" }) });
+                        continue;
                     }
                     const l = c.loc(node);
                     // The game's own file always has it; the server may or may not have a default.
@@ -294,8 +304,10 @@ pub const Checker = struct {
     }
     /// Closest valid names to a wrong one: the best (if close enough) as the fix, the rest as choices.
     pub fn suggest(c: *Checker, list: []const []const u8, wrong: []const u8, line: u32, filter_slot: u8) !struct { fix: ?zc.Fix, choices: []zc.Choice } {
-        // renamed in a newer Remielle: the fix is the new name
-        if (try sch.renamedTo(c.a, wrong)) |to| if (zc.strIn(list, to)) {
+        // the same character as the server exe spells it ("Kafka" -> Avatar_Female_Size03_Kafka_En,
+        // or back when an exe gets the text), or renamed in a newer Remielle: the fix is that name
+        const same = sch.sameCharacter(list, wrong);
+        if (if (same) |s| s else try sch.renamedTo(c.a, wrong)) |to| if (zc.strIn(list, to)) {
             const fx: zc.Fix = .{ .rename = .{ .line = line, .from = try c.a.dupe(u8, wrong), .to = to } };
             const ch = try c.a.alloc(zc.Choice, 1);
             ch[0] = .{ .label = to, .fix = fx };
@@ -320,7 +332,7 @@ pub const Checker = struct {
     }
     pub fn addFull(c: *Checker, sev: zc.Severity, at: Zoir.Node.Index, fix: ?zc.Fix, choices: []const zc.Choice, fix_label: ?[]const u8, comptime fmt: []const u8, args: anytype) !void {
         const l = c.loc(at);
-        try c.out.append(c.a, .{ .sev = sev, .line = l.line, .col = l.col, .msg = try std.fmt.allocPrint(c.a, fmt, args), .fix = fix, .choices = choices, .fix_label = fix_label, .manual = if (fix) |f| rep.removesBlock(f) else false });
+        try c.out.append(c.a, .{ .sev = sev, .line = l.line, .col = l.col, .msg = try sch.readableText(c.a, try std.fmt.allocPrint(c.a, fmt, args)), .fix = fix, .choices = choices, .fix_label = fix_label, .manual = if (fix) |f| rep.removesBlock(f) else false });
     }
 
     /// Characters that were in the opened file but aren't now (restored exactly, also by Fix all),
@@ -328,22 +340,26 @@ pub const Checker = struct {
     pub fn missingCharacters(c: *Checker, avs: Zoir.Node.Index) error{OutOfMemory}!void {
         const close = c.closeLine(avs);
         var restored: std.StringHashMapUnmanaged(void) = .empty;
+        var present_names: std.ArrayList([]const u8) = .empty;
+        var pit = c.present.keyIterator();
+        while (pit.next()) |k| try present_names.append(c.a, k.*);
         if (c.original) |orig| {
             var blocks = try sch.characterBlocks(c.a, orig);
             var it = blocks.iterator();
             while (it.next()) |e| {
                 if (c.present.contains(e.key_ptr.*)) continue;
-                // renamed by a newer Remielle (Kafka -> Avatar_Female_Size03_Kafka_En): still there
-                if (try sch.renamedTo(c.a, e.key_ptr.*)) |nn| if (c.present.contains(nn)) continue;
+                // the same character, spelled the way the server exe names it now: still there
+                if (sch.sameCharacter(present_names.items, e.key_ptr.*)) |_| continue;
                 try restored.put(c.a, e.key_ptr.*, {});
                 try c.addFull(.err, avs, .{ .insert_line = .{ .line = close, .text = e.value_ptr.* } }, &.{}, "Bring it back", "{s} was in the file you opened but is missing now", .{e.key_ptr.*});
             }
         }
         var missing: std.ArrayList([]const u8) = .empty;
-        for (zc.lists.characters) |n| if (!c.present.contains(n) and !restored.contains(n)) try missing.append(c.a, n);
+        // (one spelled differently, "Kafka" for Avatar_Female_Size03_Kafka_En, is there: it gets renamed)
+        for (zc.lists.characters) |n| if (!c.present.contains(n) and !restored.contains(n) and sch.sameCharacter(present_names.items, n) == null) try missing.append(c.a, n);
         for (missing.items) |n| {
             const l = c.loc(avs);
-            try c.out.append(c.a, .{ .sev = .check, .line = l.line, .col = l.col, .manual = true, .fix = .{ .insert_line = .{ .line = close, .text = try sch.defaultCharacterBlock(c.a, n) } }, .fix_label = "Add (level 60, nothing equipped)", .msg = try std.fmt.allocPrint(c.a, "{s} isn't in the file (Remielle has this character)", .{n}) });
+            try c.out.append(c.a, .{ .sev = .check, .line = l.line, .col = l.col, .manual = true, .fix = .{ .insert_line = .{ .line = close, .text = try sch.defaultCharacterBlock(c.a, n) } }, .fix_label = "Add (level 60, nothing equipped)", .msg = try std.fmt.allocPrint(c.a, "{s} isn't in the file (Remielle has this character)", .{sch.readable(n)}) });
         }
     }
 
@@ -359,9 +375,13 @@ pub const Checker = struct {
                     try c.addFull(.err, n, sg.fix orelse sg.choices[0].fix, sg.choices, null, "invalid " ++ pair[1] ++ " name: {s} (has to be \"Belle\" or \"Wise\")", .{v});
                 };
             }
-            if (c.field(role, "control_guise_avatar")) |n| if (c.str(n)) |v| if (!zc.strIn(zc.lists.characters, v)) {
-                const sg = try c.suggest(zc.lists.characters, v, c.lineOf(n), 0);
-                try c.addFull(.err, n, sg.fix, sg.choices, null, "invalid role control guise avatar name: {s} (has to be a character name)", .{v});
+            // the server takes Wise, Belle, or any character's name
+            if (c.field(role, "control_guise_avatar")) |n| if (c.str(n)) |v| if (!zc.strIn(zc.lists.characters, v) and !std.mem.eql(u8, v, "Wise") and !std.mem.eql(u8, v, "Belle")) {
+                var guises: std.ArrayList([]const u8) = .empty;
+                try guises.appendSlice(c.a, &.{ "Wise", "Belle" });
+                try guises.appendSlice(c.a, zc.lists.characters);
+                const sg = try c.suggest(guises.items, v, c.lineOf(n), 0);
+                try c.addFull(.err, n, sg.fix, sg.choices, null, "invalid role control guise avatar name: {s} (has to be Wise, Belle or a character name)", .{v});
             };
         }
         if (c.field(root, "main_city")) |mc| if (c.field(mc, "section")) |n| if (c.str(n)) |v| if (!zc.strIn(zc.lists.sections, v)) {
@@ -371,7 +391,7 @@ pub const Checker = struct {
         };
         // A wrong field name makes the rules below report knock-on errors; show only the
         // field errors first (after they're fixed, the rules run on the corrected file).
-        for (c.out.items) |p| if (p.sev == .err) return;
+        for (c.out.items) |p| if (p.sev == .err and !p.soft) return;
         if (root.get(c.zoir) != .struct_literal) return c.add(.err, root, null, "the file has to start with .{{ and a list of fields", .{});
         const avs = c.field(root, "avatars") orelse return c.add(.err, root, null, "missing .avatars (the character list)", .{});
         const list = c.items(avs) orelse return c.add(.err, avs, null, ".avatars has to be a list of characters", .{});

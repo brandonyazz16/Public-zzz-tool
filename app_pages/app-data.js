@@ -43,11 +43,11 @@ function dataRender(){
   let off=0;
   const view=c=>{if(LVL===60||!has)return c;const v=lvAgent(c,LVL,P);if(!v){off++;return c}return Object.assign({},c,v)};
   const wview=w=>{if(LVL===60||!has)return w;const v=lvWeng(w,LVL,P);if(!v){off++;return w}return Object.assign({},w,v)};
-  const cs=D.characters.filter(c=>hit(c.name,c.id)).map(view),ws=D.wengines.filter(w=>w.rank!=="B"&&hit(w.name,w.id)).map(wview); // B-rank: left out, like on the site
+  const cs=D.characters.filter(c=>hit(niceName(c.name),c.id)||hit(c.name,c.id)).map(view),ws=D.wengines.filter(w=>w.rank!=="B"&&hit(w.name,w.id)).map(wview); // B-rank: left out, like on the site
   $("dLevelNote").textContent=!has||LVL===60?"":`Level ${LVL}, promotion ${lvRank(LVL,P)} - HP / ATK / DEF and W-Engine stats at this level`+(off?` (${off} kept at level 60: their tables didn't match)`:"");
   $("dCount").textContent=D.characters.length?`${D.characters.length} characters \u00b7 ${D.wengines.filter(w=>w.rank!=="B").length} W-Engines`:"";
   $("dChars").innerHTML=cs.length?`<table class="at-table"><thead><tr><th></th><th>Character</th><th>Specialty</th><th class="num">HP</th><th class="num">ATK</th><th class="num">DEF</th><th class="num">Impact</th><th class="num">CRIT Rate</th><th class="num">CRIT DMG</th><th class="num">AM</th><th class="num">AP</th><th class="num" title="Energy Regen, or Automatic Sharpness / Adrenaline Accumulation for characters that don't use Energy">Energy Regen</th>${D.has_skins?'<th title="skin_id values for the .zon (0 = no skin), from the server exe">Skins (skin_id)</th>':""}</tr></thead><tbody>`+
-    cs.map(c=>`<tr><td class="pic">${pic(c.id)}</td><td>${esc(c.name)} <span class="at-muted">(${c.id})</span></td><td>${esc(SPEC[c.id]||"")}</td><td class="num">${n(c.hp)}</td><td class="num">${n(c.atk)}</td><td class="num">${n(c.def)}</td><td class="num">${n(c.impact)}</td><td class="num">${n(c.crit_rate)}%</td><td class="num">${n(c.crit_dmg)}%</td><td class="num">${c.anomaly_mastery}</td><td class="num">${c.anomaly_proficiency}</td><td class="num">${c.energy_regen!=null?n(c.energy_regen):ACC[c.id]?`<span title="${esc(ACC[c.id].full)}">${esc(ACC[c.id].v)} <span class="at-muted">${esc(ACC[c.id].kind)}</span></span>`:`<span class="at-muted" title="Doesn't use Energy">\u2014</span>`}</td>${D.has_skins?`<td class="at-muted">${c.skins.length?c.skins.join(", "):"\u2014"}</td>`:""}</tr>`).join("")+`</tbody></table>`:'<div class="at-empty">No characters'+(q?" match.":" yet.")+'</div>';
+    cs.map(c=>`<tr><td class="pic">${pic(c.id)}</td><td>${esc(niceName(c.name))} <span class="at-muted">(${c.id})</span></td><td>${esc(SPEC[c.id]||"")}</td><td class="num">${n(c.hp)}</td><td class="num">${n(c.atk)}</td><td class="num">${n(c.def)}</td><td class="num">${n(c.impact)}</td><td class="num">${n(c.crit_rate)}%</td><td class="num">${n(c.crit_dmg)}%</td><td class="num">${c.anomaly_mastery}</td><td class="num">${c.anomaly_proficiency}</td><td class="num">${c.energy_regen!=null?n(c.energy_regen):ACC[c.id]?`<span title="${esc(ACC[c.id].full)}">${esc(ACC[c.id].v)} <span class="at-muted">${esc(ACC[c.id].kind)}</span></span>`:`<span class="at-muted" title="Doesn't use Energy">\u2014</span>`}</td>${D.has_skins?`<td class="at-muted">${c.skins.length?c.skins.join(", "):"\u2014"}</td>`:""}</tr>`).join("")+`</tbody></table>`:'<div class="at-empty">No characters'+(q?" match.":" yet.")+'</div>';
   $("dWengs").innerHTML=ws.length?`<table class="at-table"><thead><tr><th></th><th>W-Engine</th><th>Rank</th><th>Base stat</th><th class="num"></th><th>Advanced stat</th><th class="num"></th></tr></thead><tbody>`+
     ws.map(w=>`<tr><td class="pic">${pic(w.id)}</td><td>${w.known?esc(w.name):`<span class="at-muted">${esc(w.name)}</span>`} <span class="at-muted">(${w.id})</span></td><td><span class="at-rk ${w.rank}">${w.rank}</span></td><td>${esc(w.base_stat)}</td><td class="num">${n(w.base)}</td><td>${esc(w.adv_stat)}</td><td class="num">${n(w.adv)}${w.adv_pct?"%":""}</td></tr>`).join("")+`</tbody></table>`:'<div class="at-empty">No W-Engines'+(q?" match.":" yet.")+'</div>';
   try{sortable($("dChars"));sortable($("dWengs"))}catch(e){}
@@ -68,7 +68,7 @@ function syncRows(){
   const CS=[["Base HP","hp"],["Base ATK","atk"],["Base DEF","def"],["Base Impact","impact"],["CRIT Rate","crit_rate"],["CRIT DMG","crit_dmg"],["Anomaly Mastery","anomaly_mastery"],["Anomaly Proficiency","anomaly_proficiency"],["Base Energy Regen","energy_regen"]];
   for(const c of D.characters){
     const id=String(c.id),stats=CS.map(([l,k])=>`${l.replace("Base ","")} ${n(c[k]??0)}${/CRIT/.test(l)?"%":""}`).join(" \u00b7 ");
-    if(!SITE.chars[id]){rows.push({kind:"Character",id,name:c.name,what:"Not on the site",detail:stats});continue}
+    if(!SITE.chars[id]){rows.push({kind:"Character",id,name:niceName(c.name),what:"Not on the site",detail:stats});continue}
     const b=SITE.base[id];
     if(!b){rows.push({kind:"Character",id,name:SITE.chars[id],what:"No base stats on the site",detail:stats});continue}
     for(const [l,k] of CS){
@@ -106,7 +106,7 @@ function syncRows(){
     if((a.potential>0)!==sitePots.has(zn))rows.push({kind:"Potential",id,name,what:"Potential",detail:a.potential>0?`exe: up to ${a.potential} \u00b7 site: none`:"exe: none \u00b7 site: has Potential"});
   }
   // Endgame: Remielle's built-in zones the exe doesn't have
-  if(EGD&&EGD.builtin){const bad=EGD.builtin.filter(z=>!z.valid);if(bad.length&&!EGD.from_file)rows.push({kind:"Endgame",id:"",name:"Deadly Assault / Shiyu",what:`${bad.length} built-in zones missing`,detail:"Endgame tab \u2192 \"Create remielle.zon with the newest zones\""})}
+  if(EGD&&EGD.builtin){const bad=EGD.builtin.filter(z=>!z.valid&&EG_ROWS.some(g=>g[1].some(x=>x[0]===z.entrance)));if(bad.length&&!EGD.from_file)rows.push({kind:"Endgame",id:"",name:"Deadly Assault",what:`${bad.length} built-in zones missing`,detail:"Endgame tab \u2192 \"Create the server config with the newest zones\""})}
   return rows;
 }
 function syncRender(){

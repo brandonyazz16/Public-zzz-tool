@@ -1,6 +1,7 @@
 //! Reading the server exe (the start-up scan, one step at a time) and /api/data, /api/scan.
 
 const std = @import("std");
+const sch = @import("zon_schema.zig");
 const zon_check = @import("zon_check.zig");
 const game_save = @import("game_save.zig");
 const exe_data = @import("exe_data.zig");
@@ -31,6 +32,8 @@ pub var d_cores: ?[]exe_data.Core = null;
 pub var d_pots: ?[]exe_data.Potential = null;
 pub var d_hadal: ?[]exe_data.Zone = null;
 pub var d_zone_ids: ?[]u32 = null;
+/// where the Check file's character list came from: "exe" (its character table) or "fallback"
+pub var d_chars_from: []const u8 = "fallback";
 /// each zone id's entrance, from the exe's ZoneInfo table (in d_av_arena; null: not found)
 pub var d_zone_entrance: ?[]exe_data.Zone = null;
 /// .zon field names the exe knows and the checker doesn't ("root.big_scene"); new endgame entrances
@@ -78,6 +81,8 @@ pub fn dropData() void {
     d_wengs = null;
     d_skins = null;
     zon_check.lists = zon_check.builtin_lists;
+    zon_check.required_newer = &.{};
+    d_chars_from = "fallback";
     if (d_names) |*n| n.deinit();
     d_names = null;
     api.gpa.free(d_for);
@@ -203,6 +208,30 @@ fn loadLayout(ar: std.mem.Allocator) void {
     d_layout = tables.parseJson(ar, tables.builtin_json) catch null;
 }
 
+/// Characters the app has seen in a server exe (<data>/characters-known.json): the fallback, with
+/// the built-in list, when an exe's character table can't be read. Only ever grows.
+fn loadKnownCharacters(ar: std.mem.Allocator) []const []const u8 {
+    const p = std.fs.path.join(ar, &.{ api.data_dir, "characters-known.json" }) catch return &.{};
+    const text = std.Io.Dir.cwd().readFileAlloc(api.io, p, ar, .limited(1 << 20)) catch return &.{};
+    return std.json.parseFromSliceLeaky([]const []const u8, ar, text, .{}) catch &.{};
+}
+fn saveKnownCharacters(ar: std.mem.Allocator, names: []const []const u8) void {
+    const old = loadKnownCharacters(ar);
+    var all: std.ArrayList([]const u8) = .empty;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for ([_][]const []const u8{ old, names }) |list| for (list) |n| {
+        if (seen.contains(n)) continue;
+        seen.put(ar, n, {}) catch return;
+        all.append(ar, n) catch return;
+    };
+    if (all.items.len == old.len) return; // nothing new
+    const p = std.fs.path.join(ar, &.{ api.data_dir, "characters-known.json" }) catch return;
+    const tmp = std.fmt.allocPrint(ar, "{s}.tmp", .{p}) catch return;
+    const text = std.json.Stringify.valueAlloc(ar, all.items, .{ .whitespace = .indent_1 }) catch return;
+    std.Io.Dir.cwd().writeFile(api.io, .{ .sub_path = tmp, .data = text }) catch return;
+    std.Io.Dir.cwd().rename(tmp, std.Io.Dir.cwd(), p, api.io) catch {};
+}
+
 fn saveLayout(ar: std.mem.Allocator, l: tables.Layout) void {
     const p = std.fs.path.join(ar, &.{ api.data_dir, "source-layout.json" }) catch return;
     const text = tables.toJson(ar, l) catch return;
@@ -323,7 +352,7 @@ pub fn scanNext() void {
                     d_weng_text = names;
                 } else |_| {}
             }
-            note("{d} named", .{n});
+            note("{d} of them have a name", .{n});
         },
         9 => {
             // .zon fields this checker doesn't know yet, and endgame entrances it doesn't know
@@ -342,6 +371,25 @@ pub fn scanNext() void {
                 }
                 d_new_fields = all.items;
             } else |_| {};
+            // newer fields this server can't do without (its own source lists them - not the built-in
+            // copy, which may be newer than the exe - and the exe has the name)
+            if (d_layout) |l| if (std.mem.eql(u8, l.from, "source folder") or std.mem.eql(u8, l.from, "saved copy")) {
+                var req: std.ArrayList([]const u8) = .empty;
+                for (std.enums.values(sch.Kind)) |k| for (sch.schemaOf(k)) |fd| {
+                    const kind = @tagName(k);
+                    if (!fd.newer or fd.default == null) continue;
+                    const in_source = for (l.zon) |b| {
+                        if (!std.mem.eql(u8, b.kind, kind)) continue;
+                        break for (b.fields) |f| {
+                            if (std.mem.eql(u8, f, fd.name)) break true;
+                        } else false;
+                    } else false;
+                    const nm = std.fmt.allocPrint(ar, "\x00{s}\x00", .{fd.name}) catch continue;
+                    if (in_source and std.mem.indexOf(u8, bytes, nm) != null)
+                        req.append(ar, std.fmt.allocPrint(ar, "{s}.{s}", .{ kind, fd.name }) catch continue) catch {};
+                };
+                zon_check.required_newer = req.items;
+            };
             if (std.mem.indexOf(u8, bytes, "\x00hadal_zone_stable\x00")) |at| {
                 if (zon_check.identRun(ar, bytes, at + 1)) |run| {
                     var nu: std.ArrayList([]const u8) = .empty;
@@ -353,7 +401,7 @@ pub fn scanNext() void {
                 f.name = ar.dupe(u8, f.name) catch f.name;
                 f.kind = ar.dupe(u8, f.kind) catch f.kind;
             };
-            note("{d} new fields, {d} new modes", .{ cnt(d_new_fields), cnt(d_new_entrances) });
+            note("{d} new field{s}, {d} new mode{s}", .{ cnt(d_new_fields), if (cnt(d_new_fields) == 1) "" else "s", cnt(d_new_entrances), if (cnt(d_new_entrances) == 1) "" else "s" });
         },
         10 => {
             // who has Potential (and up to which level), by the names the .zon uses
@@ -376,11 +424,42 @@ pub fn scanNext() void {
             // Check file's name lists, adapted to this exe
             d_names = exe_data.decodeNames(api.gpa, bytes) catch null;
             if (d_names) |*n| {
-                if (zon_check.adapt(n.arena.allocator(), @as(*const exe_data.Names, n), exe_data.Names.has, n.w_engines, n.discs, n.sections, n.avatars, d_for)) |l| {
-                    zon_check.lists = l;
+                const na = n.arena.allocator();
+                if (zon_check.adapt(na, @as(*const exe_data.Names, n), exe_data.Names.has, n.w_engines, n.discs, n.sections, n.avatars, d_for)) |l| {
+                    var lists = l;
+                    // Characters: every playable row of the exe's own character table, named the way
+                    // the server names them (the exe's text, else the text key). Learned ones are
+                    // kept, so they're in the fallback when an exe can't be read.
+                    // 1. the exact table (the layout from the source folder / saved / built in)
+                    var from_exe: std.ArrayList([]const u8) = .empty;
+                    if (tables.characterNames(na, bytes, d_found)) |names| {
+                        for (names) |x| from_exe.append(na, na.dupe(u8, x) catch continue) catch {};
+                        d_chars_from = "exe table";
+                    }
+                    // 2. found by its shape
+                    if (from_exe.items.len < 20) {
+                        from_exe.clearRetainingCapacity();
+                        if (d_avatars) |avs| for (avs) |av| if (av.playable and av.key.len > 0) {
+                            from_exe.append(na, na.dupe(u8, av.text orelse av.key) catch continue) catch {};
+                        };
+                        d_chars_from = "exe (found by shape)";
+                    }
+                    if (from_exe.items.len >= 20) {
+                        lists.characters = from_exe.items;
+                        saveKnownCharacters(na, from_exe.items);
+                    } else {
+                        // 3. built-in + learned
+                        // fallback: built-in + learned, the ones this exe still has
+                        var fb: std.ArrayList([]const u8) = .empty;
+                        for (lists.characters) |x| fb.append(na, x) catch {};
+                        for (loadKnownCharacters(na)) |x| if (!zon_check.strIn(fb.items, x) and n.has(x)) fb.append(na, x) catch {};
+                        lists.characters = fb.items;
+                        d_chars_from = "fallback";
+                    }
+                    zon_check.lists = lists;
                 } else |_| {}
             }
-            note("{s}", .{if (d_names != null) "done" else "not found"});
+            note("{s} (characters from the {s})", .{ if (d_names != null) "done" else "names not found", if (std.mem.eql(u8, d_chars_from, "fallback")) "built-in + learned list" else d_chars_from });
             scanEnd();
         },
         else => scanEnd(),
@@ -531,3 +610,43 @@ pub fn dataApi() !api.Response {
 // Which battle zone each entrance opens lives in the server's config, remielle.zon next to
 // remielle.exe (`.hadal = .{ .zones = .{ .{ .entrance = .x, .id = n }, ... } }`). Without it the
 // server uses its built-in list, which can point at zones a newer exe no longer has.
+
+/// GET /api/lookup: everything a .zon can name, read from the server exe, for the Look up tab:
+/// characters (as the server spells them, with their id), W-Engines, disc sets, spawn places and
+/// Deadly Assault zones (normal / adversity, in this exe or not).
+pub fn lookupApi() !api.Response {
+    var arena = std.heap.ArenaAllocator.init(api.gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    loadData();
+    const Char = struct { name: []const u8, id: u32 };
+    var chars: std.ArrayList(Char) = .empty;
+    for (zon_check.lists.characters) |n| {
+        var id: u32 = 0;
+        if (d_avatars) |avs| for (avs) |av| if (std.mem.eql(u8, av.text orelse av.key, n)) {
+            id = av.id;
+            break;
+        };
+        try chars.append(a, .{ .name = n, .id = id });
+    }
+    const Zone = struct { id: u32, kind: []const u8 };
+    var zones: std.ArrayList(Zone) = .empty;
+    if (d_zone_entrance) |zs| for (zs) |z| {
+        const k: []const u8 = switch (z.entrance) {
+            9...12 => "normal",
+            16...19 => "adversity",
+            else => continue,
+        };
+        try zones.append(a, .{ .id = z.id, .kind = k });
+    };
+    return api.json(.{
+        .exe = gm.exe_abs != null,
+        .characters = chars.items,
+        .w_engines = zon_check.lists.w_engines,
+        .discs = zon_check.lists.discs,
+        .sections = zon_check.lists.sections,
+        .zones = zones.items,
+        .from = zon_check.lists.source,
+        .chars_from = d_chars_from,
+    });
+}

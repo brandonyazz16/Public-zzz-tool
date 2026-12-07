@@ -64,6 +64,7 @@ main{max-width:min(1800px,calc(100vw - 32px))}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const GAME_VERSION="3.4.3 beta";
 const CHANGELOG=[
+  {date:"2026-12-07",ver:"7.7.2",tag:"Fix",items:["The site's starting .zon file now has .skin_id = 0 and .form = null in every character (the newer Remielle needs both)."]},
   {date:"2026-12-02",ver:"7.7.1",tag:"Fix",items:["Section is now three buttons - C (Character), W (W-Engine), D (Drive Disc) - instead of a drop-down."]},
   {date:"2026-11-29",ver:"7.7.0",tag:"Feature",items:["Download all saves now includes your teams, so another app (or another PC) gets them too."]},
   {date:"2026-11-29",ver:"7.6.14",tag:"Fix",items:["The site now lists the data the app uses in one place, so the app can tell when something is missing (no visible change)."]},

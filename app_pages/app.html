@@ -30,6 +30,7 @@
     <button type="button" class="tab" data-v="game">Game save</button>
     <button type="button" class="tab" data-v="data">Game data</button>
     <button type="button" class="tab" data-v="endgame">Endgame</button>
+    <button type="button" class="tab" data-v="lookup">Look up</button>
   </div>
 
   <!-- ===== Check file ===== -->
@@ -116,34 +117,46 @@
         <label style="margin:0;display:inline-flex;gap:6px;align-items:center" title="At level 10, 20 ... 50: after promoting (higher stats) or before"><input type="checkbox" id="dProm" style="width:auto"> promoted</label>
         <span class="at-muted" id="dLevelNote"></span>
       </div>
-      <h2 style="margin-top:18px">Characters</h2>
-      <div id="dChars"></div>
-      <h2 style="margin-top:18px">W-Engines</h2>
-      <div id="dWengs"></div>
+      <details class="dSec" open><summary><h2>Characters</h2></summary><div id="dChars"></div></details>
+      <details class="dSec" open><summary><h2>W-Engines</h2></summary><div id="dWengs"></div></details>
     </div>
   </section>
   <!-- ===== Endgame ===== -->
   <section class="at-view" id="v-endgame">
     <div class="card">
-      <h2>Endgame: Deadly Assault &amp; Shiyu Defense</h2>
+      <h2>Endgame: Deadly Assault</h2>
       <p class="sub" style="margin-bottom:10px">Which battle each one opens. These live in the server's config, <b class="egCfg">the server config</b> next to the server exe (not your player file). The ids come from your server exe; one marked <b class="bad">not in this exe</b> won't show up in game. After saving: restart the server, then log out and back in.</p>
       <div id="eSrc" class="at-muted" style="margin:6px 0 12px"></div>
       <div id="eList"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-        <button type="button" class="primary" id="eNew" title="Creates (or updates) the server config with the newest zones your server exe has - the one-click fix when DA or Shiyu disappear">Create the server config with the newest zones</button>
+        <button type="button" class="primary" id="eNew" title="Creates (or updates) the server config with the newest zones your server exe has - the one-click fix when Deadly Assault disappears">Create the server config with the newest zones</button>
         <button type="button" id="eSave">Save my picks to the server config</button>
         <button type="button" id="eReset" title="Takes .hadal out of the server config, so the server uses its own built-in list again">Back to the server's built-in list</button>
         <button type="button" id="eUndo" title="Puts the config from before the last change back (the current one becomes the backup)">Restore the previous config&hellip;</button>
       </div>
     </div>
   </section>
-  <div class="at-muted" id="gfx" style="font-size:.75rem;margin:24px 0 0"></div>
+  <!-- ===== Look up ===== -->
+  <section class="at-view" id="v-lookup">
+    <div class="card">
+      <h2>Look up</h2>
+      <p class="sub" style="margin-bottom:10px">Everything a .zon can name, read from your server exe: characters, W-Engines, disc pieces, spawn places and Deadly Assault zones - each with the exact .zon line to copy. Nothing here changes a file.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <input type="search" id="lkQ" placeholder="Search a name or ID" style="flex:1;min-width:220px" aria-label="Search">
+        <select id="lkKind" style="width:auto" aria-label="Show"></select>
+        <span class="at-muted" id="lkCount"></span>
+      </div>
+      <div id="lkList"></div>
+    </div>
+  </section>
+  <div id="gfx" hidden></div>
 </main>
 <script src="app-common.js"></script>
 <script src="app-check.js"></script>
 <script src="app-game.js"></script>
 <script src="app-data.js"></script>
 <script src="app-endgame.js"></script>
+<script src="app-lookup.js"></script>
 <script src="app-start.js"></script>
 </body>
 </html>

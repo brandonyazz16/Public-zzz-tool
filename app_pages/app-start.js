@@ -4,7 +4,7 @@ ckRender(null);
 gameRefresh().catch(()=>{});
 // check everything at start: the Game data tab shows how many things differ from your remielle.exe
 (async()=>{try{const st=await api("/game/state");if(!st.exe)return;await siteReady;await dataLoad();const r=syncRows()||[];
-  const t=document.querySelector('.tabs .tab[data-v="data"]');if(t&&r.length)t.innerHTML=`Game data <span class="at-sev error" style="margin-left:4px">${r.length}</span>`}catch(e){}})();
+  const t=document.querySelector('.tabs .tab[data-v="data"]');if(t&&r.length){t.innerHTML=`Game data <span class="at-sev error" style="margin-left:4px">${r.length}</span>`;t.title=`${r.length} thing${r.length===1?"":"s"} in your server exe that the site doesn't have or shows differently - see "Exe vs site"`}}catch(e){}})();
 // Graphics: is the window drawn by the graphics card (smooth pictures, like your browser)
 // or in software (harsher)? Read from WebGL, which only works on the graphics card here.
 (()=>{let t="software drawing (no graphics card) \u2014 pictures look harsher than in your browser";

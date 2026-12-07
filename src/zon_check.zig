@@ -93,6 +93,9 @@ pub const Problem = struct {
     fix_label: ?[]const u8 = null,
     /// only applied when you click it (never by Fix all): removals and additions of whole blocks
     manual: bool = false,
+    /// an error that doesn't hide the other checks (a missing field the server needs: adding it
+    /// can't cause knock-on errors)
+    soft: bool = false,
     /// a field this checker doesn't know ("role.keymap"): the app asks whether it belongs
     ask: ?[]const u8 = null,
 
@@ -163,6 +166,10 @@ pub const builtin_lists: Lists = .{
 pub var lists: Lists = builtin_lists;
 /// Fields the owner said belong ("role.keymap"): new Remielle fields, accepted as they are.
 pub var accepted: []const []const u8 = &.{};
+/// Newer fields this server needs ("avatar.skin_id"): its source lists them with no default and
+/// the exe has the name, so a file without them is rejected. Empty = none known (then a missing
+/// newer field gets no notice, as before).
+pub var required_newer: []const []const u8 = &.{};
 
 /// Lists adapted to a remielle.exe (`has`: is this text in the exe; `extra_*`: the exe's names).
 pub fn adapt(a: std.mem.Allocator, ctx: anytype, has: fn (@TypeOf(ctx), []const u8) bool, extra_w: []const []const u8, extra_d: []const []const u8, extra_s: []const []const u8, avatars: []const []const u8, source: []const u8) !Lists {
@@ -238,6 +245,39 @@ pub fn parsesClean(gpa: std.mem.Allocator, src: [:0]const u8) bool {
     return tree.errors.len == 0;
 }
 
+const max_depth = 200;
+/// Where the braces first go deeper than max_depth (strings and // comments skipped), or null.
+fn nestedTooDeep(src: []const u8) ?struct { line: u32, col: u32 } {
+    var depth: u32 = 0;
+    var line: u32 = 1;
+    var col: u32 = 0;
+    var in_str = false;
+    var i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        const ch = src[i];
+        col += 1;
+        if (ch == '\n') {
+            line += 1;
+            col = 0;
+            in_str = false;
+            continue;
+        }
+        if (in_str) {
+            if (ch == '\\') i += 1 else if (ch == '"') in_str = false;
+            continue;
+        }
+        if (ch == '"') {
+            in_str = true;
+        } else if (ch == '/' and i + 1 < src.len and src[i + 1] == '/') {
+            while (i + 1 < src.len and src[i + 1] != '\n') i += 1;
+        } else if (ch == '{' or ch == '(' or ch == '[') {
+            depth += 1;
+            if (depth > max_depth) return .{ .line = line, .col = col };
+        } else if ((ch == '}' or ch == ')' or ch == ']') and depth > 0) depth -= 1;
+    }
+    return null;
+}
+
 /// Checks `source`. All strings in the report live in its arena.
 pub fn check(gpa: std.mem.Allocator, source: []const u8) error{OutOfMemory}!Report {
     return checkWith(gpa, source, null);
@@ -251,6 +291,13 @@ pub fn checkWith(gpa: std.mem.Allocator, source: []const u8, original: ?[]const 
     const a = arena.allocator();
     const src = try a.dupeSentinel(u8, source, 0);
     var out: std.ArrayList(Problem) = .empty;
+
+    // A player file nests about 8 deep. Thousands of levels would run the reader out of stack
+    // (the app would close), so such a file is refused before it's read.
+    if (nestedTooDeep(src)) |at| {
+        try out.append(a, .{ .sev = .err, .line = at.line, .col = at.col, .msg = try std.fmt.allocPrint(a, "the file nests more than {d} levels deep here - a player file never does; this isn't a player file (or it's badly damaged)", .{max_depth}) });
+        return .{ .arena = arena, .problems = try out.toOwnedSlice(a) };
+    }
 
     var tree = try Ast.parse(gpa, src, .{ .mode = .zon });
     defer tree.deinit(gpa);
@@ -306,14 +353,28 @@ pub fn checkWith(gpa: std.mem.Allocator, source: []const u8, original: ?[]const 
             try rep.braceCands(a, src, line, &cands);
             try rep.searchCands(a, src, line, &cands);
             if (try rep.pickRepair(gpa, a, src, cands.items)) |fx| {
+                // the problem is listed at the line to fix; the line the reading stopped at is in the text
+                const at: ?u32 = switch (fx) {
+                    .delete_line => |d| d.line,
+                    .brace => |br| br.line,
+                    .comma => |cm| cm.line,
+                    .open_brace => |ob| ob.line,
+                    .append_open => |ao| ao.line,
+                    else => null,
+                };
+                const stop = p.line;
                 p.msg = switch (fx) {
-                    .delete_line => |d| try std.fmt.allocPrint(a, "{s} - the real cause: line {d} is an extra brace line", .{ p.msg, d.line }),
-                    .brace => |br| try std.fmt.allocPrint(a, "{s} - the real cause: a }}, is missing just before line {d}", .{ p.msg, br.line }),
-                    .comma => |cm| try std.fmt.allocPrint(a, "{s} - the real cause: a comma is missing at the end of line {d}", .{ p.msg, cm.line }),
-                    .open_brace => |ob| try std.fmt.allocPrint(a, "{s} - the real cause: a .{{ is missing just before line {d}", .{ p.msg, ob.line }),
-                    .append_open => |ao| try std.fmt.allocPrint(a, "{s} - the real cause: line {d} ends with = but its .{{ is missing", .{ p.msg, ao.line }),
+                    .delete_line => |d| try std.fmt.allocPrint(a, "line {d} is an extra brace line (the file stops making sense at line {d}: {s})", .{ d.line, stop, p.msg }),
+                    .brace => |br| try std.fmt.allocPrint(a, "a }}, is missing just before line {d} (the file stops making sense at line {d}: {s})", .{ br.line, stop, p.msg }),
+                    .comma => |cm| try std.fmt.allocPrint(a, "a comma is missing at the end of line {d} (the file stops making sense at line {d}: {s})", .{ cm.line, stop, p.msg }),
+                    .open_brace => |ob| try std.fmt.allocPrint(a, "a .{{ is missing just before line {d} (the file stops making sense at line {d}: {s})", .{ ob.line, stop, p.msg }),
+                    .append_open => |ao| try std.fmt.allocPrint(a, "line {d} ends with = but its .{{ is missing (the file stops making sense at line {d}: {s})", .{ ao.line, stop, p.msg }),
                     else => p.msg,
                 };
+                if (at) |fix_line| {
+                    p.line = fix_line;
+                    p.col = 1;
+                }
                 p.fix = fx;
             }
         }

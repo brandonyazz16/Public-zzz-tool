@@ -41,7 +41,9 @@ function egRender(r){
   EG=r;EG_KIND={};(r.da_kinds||[]).forEach(z=>EG_KIND[z.id]=z.kind);msg($("eMsg"),r.message,r.ok);
   if(!r.exe){$("eList").innerHTML='<div class="at-empty">Pick the server exe in Game save first.</div>';$("eSave").disabled=$("eReset").disabled=$("eNew").disabled=true;$("eSrc").textContent="";return}
   $("eSave").disabled=$("eNew").disabled=false;$("eReset").disabled=!r.from_file;
-  const bad=r.builtin.filter(z=>!z.valid).length;
+  // only the slots this tab manages count (the built-in list also has Shiyu / Free training)
+  const shown=new Set(EG_ROWS.flatMap(g=>g[1].map(x=>x[0])));
+  const bad=r.builtin.filter(z=>!z.valid&&shown.has(z.entrance)).length;
   $("eUndo").hidden=!r.backup_exists;
   document.querySelectorAll(".egCfg").forEach(b=>b.textContent=r.config_name||"the server config");
   $("eSrc").innerHTML=(r.from_file?`Using your <b>${esc(r.config_name||"server config")}</b>.`:`No .hadal in ${esc(r.config_name||"the server config")}: the server uses its <b>built-in list</b>.`)+(bad?` <b class="bad">The built-in list has ${bad} zone${bad===1?"":"s"} this exe doesn't have</b> - those won't show in game.`:"");
@@ -53,8 +55,9 @@ function egRender(r){
       const v=cur[e]!=null?cur[e]:"",ids=[...lists[k]];if(v!==""&&!ids.includes(v))ids.unshift(v);
       const opts=`<option value="">(not set)</option>`+ids.map(id=>`<option value="${id}"${id===v?" selected":""}>${egLabel(id)?egLabel(id)+" ("+id+")":id}${EG_OK.has(id)?" \u2713 works":""}${!has.has(id)&&r.has_ids?" - not in this exe":""}${bi[e]===id?" (built-in)":""}</option>`).join("");
       const wrong=v!==""&&(k==="normal"||k==="adversity")&&daKind(v)&&daKind(v)!==k;
-      const warn=(v!==""&&r.has_ids&&!has.has(v)?' <b class="bad">not in this exe</b>':"")+(wrong?` <b class="bad">this is ${daKind(v)==="normal"?"a NORMAL":"an ADVERSITY"} zone</b>`:"");
-      return `<tr><td style="width:140px">${lab}</td><td><select data-ent="${e}" style="width:auto">${opts}</select>${warn}</td><td class="at-muted">.${e}</td></tr>`}).join("")+`</tbody></table>`).join("");
+      // (an id this exe doesn't have already says so in the drop-down itself)
+      const warn=(wrong?` <b class="bad">this is ${daKind(v)==="normal"?"a NORMAL":"an ADVERSITY"} zone</b>`:"");
+      return `<tr><td style="width:140px">${lab}</td><td><select data-ent="${e}">${opts}</select>${warn}</td><td class="at-muted">.${e}</td></tr>`}).join("")+`</tbody></table>`).join("");
   egDups();
 }
 /* no duplicates: an id used by another slot in the same group shows "in use" and picking it swaps the two */
@@ -75,8 +78,9 @@ async function egLoad(){egRender(await api("/endgame"))}
 $("eSave").onclick=async()=>{const zones=[...document.querySelectorAll("#eList select[data-ent]")].filter(s=>s.value).map(s=>({entrance:s.dataset.ent,id:+s.value}));egRender(await api("/endgame/save",{zones}))};
 // going back to an outdated built-in list needs a second click (with why)
 $("eReset").onclick=async()=>{const b=$("eReset");
-  if(EG&&EG.builtin.some(z=>!z.valid)&&b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent="Click again: the built-in list has zones your exe doesn't have";b.classList.add("primary");
-    msg($("eMsg"),"The server's built-in list has zones your exe doesn't have - Deadly Assault / Shiyu won't show with it. Click again to go back to it anyway.",false);
+  const shownE=new Set(EG_ROWS.flatMap(g=>g[1].map(x=>x[0])));
+  if(EG&&EG.builtin.some(z=>!z.valid&&shownE.has(z.entrance))&&b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent="Click again: the built-in list has zones your exe doesn't have";b.classList.add("primary");
+    msg($("eMsg"),"The server's built-in list has Deadly Assault zones your exe doesn't have - they won't show with it. Click again to go back to it anyway.",false);
     setTimeout(()=>disarm(b),6000);return}
   disarm(b);egRender(await api("/endgame/reset",{}))};
 $("eUndo").onclick=async()=>{const b=$("eUndo");

@@ -9,6 +9,12 @@ const sch = @import("zon_schema.zig");
 const chk = @import("zon_checker.zig");
 const rep = @import("zon_repair.zig");
 const tt = std.testing;
+/// The checker's own reports (stress results, each case). Off so a passing run is quiet; set to
+/// true to see them.
+const verbose = false;
+fn say(comptime fmt: []const u8, args: anytype) void {
+    if (verbose) std.debug.print(fmt, args);
+}
 
 // ---------------- tests ----------------
 
@@ -76,6 +82,31 @@ test "clean file has no problems" {
     try tt.expectEqual(@as(usize, 0), r.errorCount());
 }
 
+test "a file nested thousands deep is refused, not read (it would crash the reader)" {
+    const deep = try tt.allocator.alloc(u8, 200_000);
+    defer tt.allocator.free(deep);
+    for (0..100_000) |i| {
+        deep[2 * i] = '.';
+        deep[2 * i + 1] = '{';
+    }
+    var r = try problemsFor(deep);
+    defer r.deinit();
+    try tt.expectEqual(@as(usize, 1), r.problems.len);
+    try tt.expect(std.mem.indexOf(u8, r.problems[0].msg, "levels deep") != null);
+}
+
+test "guise can be Wise or Belle" {
+    for ([_][]const u8{ "Wise", "Belle" }) |g| {
+        var buf: [64]u8 = undefined;
+        const to = try std.fmt.bufPrint(&buf, ".control_guise_avatar = \"{s}\"", .{g});
+        const src = try std.mem.replaceOwned(u8, tt.allocator, good_avatar, ".control_guise_avatar = \"Miyabi\"", to);
+        defer tt.allocator.free(src);
+        var r = try problemsFor(src);
+        defer r.deinit();
+        try tt.expectEqual(@as(usize, 0), r.errorCount());
+    }
+}
+
 test "rules: names, refine, tabs, slot main stat" {
     const bad = try std.mem.replaceOwned(u8, tt.allocator, good_avatar, "\"Dreamlit Hearth\", .refine = 1", "\"Dreamlit Hearth\", .refine = 7");
     defer tt.allocator.free(bad);
@@ -115,6 +146,9 @@ test "missing }, is traced to its real cause" {
     defer r.deinit();
     try tt.expectEqual(@as(usize, 1), r.problems.len);
     try tt.expect(r.problems[0].fix != null and r.problems[0].fix.? == .brace);
+    // listed at the line to fix, not where the reading stopped
+    try tt.expectEqual(r.problems[0].fix.?.brace.line, r.problems[0].line);
+    try tt.expect(std.mem.startsWith(u8, r.problems[0].msg, "a }, is missing just before line"));
     var arena = std.heap.ArenaAllocator.init(tt.allocator);
     defer arena.deinit();
     const res = try rep.fixAll(tt.allocator, arena.allocator(), bad);
@@ -127,16 +161,16 @@ test "user files (put them in testdata/)" {
     defer tt.allocator.free(broken);
     var r = try problemsFor(broken);
     defer r.deinit();
-    // the server says 1563:9 expected field initializer
-    try tt.expectEqual(@as(u32, 1563), r.problems[0].line);
-    try tt.expectEqual(@as(u32, 9), r.problems[0].col);
-    std.debug.print("\n  broken-1.zon: {d}:{d} {s}\n", .{ r.problems[0].line, r.problems[0].col, r.problems[0].msg });
+    // the server says 1563:9 expected field initializer; the cause (and the line listed) is 1509
+    try tt.expectEqual(@as(u32, 1509), r.problems[0].line);
+    try tt.expect(std.mem.indexOf(u8, r.problems[0].msg, "line 1563") != null);
+    say("\n  broken-1.zon: {d}:{d} {s}\n", .{ r.problems[0].line, r.problems[0].col, r.problems[0].msg });
     var arena = std.heap.ArenaAllocator.init(tt.allocator);
     defer arena.deinit();
     const res = try rep.fixAll(tt.allocator, arena.allocator(), broken);
     var r2 = try problemsFor(res.text);
     defer r2.deinit();
-    for (r2.problems) |p| std.debug.print("  after fix-all: {s} {d}:{d} {s}\n", .{ @tagName(p.sev), p.line, p.col, p.msg });
+    for (r2.problems) |p| say("  after fix-all: {s} {d}:{d} {s}\n", .{ @tagName(p.sev), p.line, p.col, p.msg });
     try tt.expectEqual(@as(usize, 0), r2.errorCount());
 }
 
@@ -147,7 +181,7 @@ test "the game's own file has no errors" {
     defer tt.allocator.free(src);
     var r = try problemsFor(src);
     defer r.deinit();
-    for (r.problems) |p| std.debug.print("\n  template: {s} {d}:{d} {s}\n", .{ @tagName(p.sev), p.line, p.col, p.msg });
+    for (r.problems) |p| say("\n  template: {s} {d}:{d} {s}\n", .{ @tagName(p.sev), p.line, p.col, p.msg });
     try tt.expectEqual(@as(usize, 0), r.errorCount());
 }
 
@@ -264,10 +298,10 @@ test "stress: random single mistakes in the game's own file (prints results)" {
             kinds[kind][2] += 1;
         }
     }
-    std.debug.print("\n  stress {d}: restored exactly {d}, parses but differs {d}, not fixed {d}\n", .{ N, exact, parses, none });
-    std.debug.print("    of the 'differs': {d} were never an error (valid as written), {d} still flagged by the rules, {d} wrong but not flagged\n", .{ harmless, flagged, silent_wrong });
+    say("\n  stress {d}: restored exactly {d}, parses but differs {d}, not fixed {d}\n", .{ N, exact, parses, none });
+    say("    of the 'differs': {d} were never an error (valid as written), {d} still flagged by the rules, {d} wrong but not flagged\n", .{ harmless, flagged, silent_wrong });
     const names_k = [_][]const u8{ "missing },", "extra },", "missing comma", "missing .{ line", "extra .{ line", "= without .{", "misspelled field", "deleted field line" };
-    for (kinds, 0..) |k, i| std.debug.print("    {s}: exact {d}, differs {d}, not fixed {d}\n", .{ names_k[i], k[0], k[1], k[2] });
+    for (kinds, 0..) |k, i| say("    {s}: exact {d}, differs {d}, not fixed {d}\n", .{ names_k[i], k[0], k[1], k[2] });
 }
 
 test "misspelled field gets the server's message and a rename fix" {
@@ -365,7 +399,7 @@ test "every kind of value mistake is fixed (game's own file)" {
         defer arena.deinit();
         const a = arena.allocator();
         const i = std.mem.indexOf(u8, src, cs.from) orelse {
-            std.debug.print("\n  [{s}] pattern not found in the file\n", .{cs.name});
+            say("\n  [{s}] pattern not found in the file\n", .{cs.name});
             failed += 1;
             continue;
         };
@@ -379,10 +413,10 @@ test "every kind of value mistake is fixed (game's own file)" {
         const exact = std.mem.eql(u8, res.text, src);
         const ok = found > 0 and r.errorCount() == 0 and (exact or !cs.exact);
         if (!ok) failed += 1;
-        std.debug.print("\n  [{s}] found {d} error(s); after Fix all: {d} errors{s}{s}", .{ cs.name, found, r.errorCount(), if (exact) ", file restored exactly" else "", if (ok) "" else "   <-- FAILED" });
-        if (!ok) for (r.problems) |p| std.debug.print("\n      left: {s} {d}:{d} {s}", .{ @tagName(p.sev), p.line, p.col, p.msg });
+        say("\n  [{s}] found {d} error(s); after Fix all: {d} errors{s}{s}", .{ cs.name, found, r.errorCount(), if (exact) ", file restored exactly" else "", if (ok) "" else "   <-- FAILED" });
+        if (!ok) for (r.problems) |p| say("\n      left: {s} {d}:{d} {s}", .{ @tagName(p.sev), p.line, p.col, p.msg });
     }
-    std.debug.print("\n", .{});
+    say("\n", .{});
     try tt.expectEqual(@as(usize, 0), failed);
 }
 
@@ -496,7 +530,15 @@ test "names renamed in the newer Remielle are fixed to the new ones" {
     defer arena.deinit();
     try tt.expectEqualStrings(good_avatar, (try rep.fixAll(tt.allocator, arena.allocator(), old)).text);
     try tt.expectEqualStrings("Monument of the Star [2]", (try sch.renamedTo(arena.allocator(), "Rank Stele[2]")).?);
-    try tt.expectEqualStrings("Avatar_Female_Size03_Kafka_En", (try sch.renamedTo(arena.allocator(), "Kafka")).?);
+    try tt.expect((try sch.renamedTo(arena.allocator(), "Kafka")) == null);
+    try tt.expectEqualStrings("Kafka", sch.readable("Avatar_Female_Size03_Kafka_En"));
+    try tt.expectEqualStrings("Robin", sch.readable("Avatar_Female_Size02_Robin_En"));
+    try tt.expectEqualStrings("Ellen Joe", sch.readable("Ellen Joe"));
+    const both = [_][]const u8{ "Ellen Joe", "Avatar_Female_Size03_Kafka_En" };
+    try tt.expectEqualStrings("Avatar_Female_Size03_Kafka_En", sch.sameCharacter(&both, "Kafka").?);
+    try tt.expectEqualStrings("Kafka", sch.sameCharacter(&[_][]const u8{"Kafka"}, "Avatar_Female_Size03_Kafka_En").?);
+    try tt.expect(sch.sameCharacter(&both, "Robin") == null);
+    try tt.expectEqualStrings("unknown character Kafka here", try sch.readableText(arena.allocator(), "unknown character Avatar_Female_Size03_Kafka_En here"));
 }
 
 test "keymap section (newer Remielle) is accepted" {

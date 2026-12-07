@@ -46,7 +46,7 @@ document.querySelectorAll(".tabs .tab").forEach(b=>b.onclick=()=>{
   try{localStorage.setItem("zzz_app_tab",b.dataset.v)}catch(e){}
   document.querySelectorAll(".tabs .tab").forEach(x=>x.classList.toggle("active",x===b));
   document.querySelectorAll(".at-view").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.v));
-  if(b.dataset.v==="game")gameRefresh();else if(b.dataset.v==="data")dataLoad();else if(b.dataset.v==="endgame")egLoad();else ckRender(null);
+  if(b.dataset.v==="game")gameRefresh();else if(b.dataset.v==="data")dataLoad();else if(b.dataset.v==="endgame")egLoad();else if(b.dataset.v==="lookup")lkLoad();else ckRender(null);
 });
 
 
@@ -65,7 +65,8 @@ function statusRender(){
     !s.exe?"":it("Server",s.server||s.server_admin?"ok":"off",s.server?"\u25cf running":s.server_admin?"\u25cf running (admin)":"stopped",
       s.server||s.server_admin?"":'<button type="button" data-st="server-start">Start</button>'),
   ];
-  el.innerHTML=items.join("");
+  el.innerHTML=items.join("")+'<span class="it" style="margin-left:auto"><button type="button" id="repBtn" title="Saves one text file with what the app knows (versions, the exe and source folder checks, the last messages) - send it when something goes wrong. Your saves and .zon files are not in it.">Save a report&hellip;</button></span>';
+  $("repBtn").onclick=saveReport;
   el.querySelectorAll("[data-st]").forEach(b=>b.onclick=async()=>{b.disabled=true;const r=await api("/game/"+b.dataset.st,{});gameRender(r);if(r.message)msg($("gMsg"),r.message,r.ok);if(b.dataset.st!=="server-start")D=null});
 }
 
@@ -101,4 +102,42 @@ function sortable(box){
     const go=()=>{const st=SORT[box.id];SORT[box.id]={col:i,dir:st&&st.col===i?-st.dir:1};apply()};
     h.onclick=go;h.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
   apply();
+}
+
+/* a character's name as people say it: the server names one by its text key when the exe has no
+   text for it (Avatar_Female_Size03_Kafka_En = Kafka) */
+function niceName(n){const m=/^Avatar_(?:Female|Male)_Size\d+_(.+)_En$/.exec(String(n||""));return m?m[1].replace(/_/g," "):n}
+
+// ---- Save a report: one text file to send when something goes wrong. Only what the app knows
+// about itself and your server exe - no saves, no .zon files. Paths are included (they help).
+async function saveReport(){
+  const L=[];const add=(k,v)=>L.push(k+": "+(typeof v==="string"?v:JSON.stringify(v)));
+  const get=async p=>{try{return await api(p)}catch(e){return {error:String(e)}}};
+  add("Report made",new Date().toString());
+  add("App / site version",($("verTag")&&$("verTag").textContent)||"?");
+  add("Game version (site)",($("gameTag")&&$("gameTag").textContent)||"?");
+  add("Window",navigator.userAgent);
+  add("Drawing",($("gfx")&&$("gfx").textContent)||"?");
+  const g=await get("/game/state");
+  add("Server exe",g.exe||"not picked");add("Storage / config names",[g.storage_name,g.config_name]);
+  add("Source folder",g.source||"not picked");add("Source folder readable",g.source_ok);
+  add("Bootstrap",g.client||"not picked");add("Server",g.server?"running":g.server_admin?"running (admin)":"stopped");
+  add("Players",g.players);
+  const d=await get("/data");
+  if(d&&d.layout)add("Table layout",{from:d.layout.from,source_bad:d.layout.source_bad,mismatch:d.layout.mismatch,exact:d.layout.exact});
+  add("Read from the exe",{characters:(d.characters||[]).length,wengines:(d.wengines||[]).length,new_fields:d.new_fields,new_entrances:d.new_entrances});
+  const k=await get("/lookup");
+  add("Check file lists",{characters_from:k.chars_from,characters:(k.characters||[]).length,w_engines:(k.w_engines||[]).length,discs:(k.discs||[]).length,sections:(k.sections||[]).length,zones:(k.zones||[]).length});
+  const e=await get("/endgame/state");
+  add("Endgame",{config:e.config_name,from_file:e.from_file,zones:e.zones,builtin_missing:(e.builtin||[]).filter(z=>!z.valid).map(z=>z.entrance+" "+z.id)});
+  const c=await get("/check/report");
+  add("Check file",c&&c.open?{name:c.name,errors:c.errors,problems:(c.problems||[]).slice(0,30).map(p=>`${p.line}:${p.col} ${p.sev} ${p.msg}`)}:"no file open");
+  let scan="";try{scan=localStorage.getItem("zzz_last_scan")||""}catch(x){}
+  L.push("","Last loading screen:",scan||"(not kept)");
+  L.push("","Last messages:",...(typeof MSG_LOG!=="undefined"&&MSG_LOG.length?MSG_LOG:["(none)"]));
+  const t=L.join("\r\n")+"\r\n";
+  const stamp=new Date().toISOString().slice(0,19).replace(/[T:]/g,"-");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/plain"}));a.download=`zzz-tool-report-${stamp}.txt`;
+  document.body.appendChild(a);a.click();a.remove();
+  msg(null,"Report made - save it, then send that file when you ask for help.",true);
 }

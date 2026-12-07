@@ -3,7 +3,9 @@ let CK=null;
 // Messages: all tabs write to the one line under the status bar (the first argument is kept so
 // callers don't change). A "done" message fades after a while; a problem stays until the next one.
 let MSG_T=0;
-function msg(_el,t,ok){const el=$("appMsg");if(!el)return;clearTimeout(MSG_T);
+const MSG_LOG=[]; // the last messages, for Save a report
+function msg(_el,t,ok){if(t){MSG_LOG.push(`${new Date().toLocaleTimeString()} ${ok?"ok ":"ERR"} ${t}`);if(MSG_LOG.length>40)MSG_LOG.shift()}
+  const el=$("appMsg");if(!el)return;clearTimeout(MSG_T);
   el.textContent=t||"";el.className="at-msg at-msg-main"+(t?(ok?" ok":" bad"):"");
   if(t&&ok)MSG_T=setTimeout(()=>{if(el.textContent===t){el.textContent="";el.className="at-msg at-msg-main"}},12000)}
 async function ckRender(r){
@@ -20,7 +22,7 @@ async function ckRender(r){
     r.problems.map(p=>`<tr><td class="ln">${p.line}:${p.col}</td><td><span class="at-sev ${p.sev}">${p.sev}</span></td><td>${esc(p.msg)}`+
       (p.ask?`<div class="ck-ask">This file has a field the app doesn't know: <b>.${esc(p.ask.split(".").slice(1).join("."))}</b> in <b>.${esc(p.ask.split(".")[0])}</b>. Is it supposed to be there (a new server field)? <button type="button" class="primary" data-accept="${esc(p.ask)}">Yes, it belongs</button> <button type="button" data-noask>No</button></div>`:"")+`</td><td class="fx">`+
       (p.fix?`<button type="button" data-fix="${p.i}"${p.manual?' class=""':' class="primary"'}>${esc(p.fix)}</button> `:"")+
-      (p.choices.length?`<select data-pick="${p.i}"><option value="">Pick&hellip;</option>${p.choices.map((c,ci)=>`<option value="${ci}">${esc(c)}</option>`).join("")}</select>`:"")+
+      (p.choices.length?`<select data-pick="${p.i}"><option value="">Pick&hellip;</option>${p.choices.map((c,ci)=>`<option value="${ci}">${esc(niceName(c))}${niceName(c)!==c?` (written ${esc(c)})`:""}</option>`).join("")}</select>`:"")+
     `</td></tr>`).join("")+`</tbody></table>`;
   $("ckList").querySelectorAll("[data-accept]").forEach(b=>b.onclick=async()=>ckRender(await api("/check/accept",{key:b.dataset.accept})));
   $("ckList").querySelectorAll("[data-noask]").forEach(b=>b.onclick=()=>{const d=b.closest(".ck-ask");d.textContent="Okay - it stays an error. Fix it, or remove that line.";});
