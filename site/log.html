@@ -64,6 +64,7 @@ main{max-width:min(1800px,calc(100vw - 32px))}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 const GAME_VERSION="3.4.3 beta";
 const CHANGELOG=[
+  {date:"2026-12-02",ver:"7.7.1",tag:"Fix",items:["Section is now three buttons - C (Character), W (W-Engine), D (Drive Disc) - instead of a drop-down."]},
   {date:"2026-11-29",ver:"7.7.0",tag:"Feature",items:["Download all saves now includes your teams, so another app (or another PC) gets them too."]},
   {date:"2026-11-29",ver:"7.6.14",tag:"Fix",items:["The site now lists the data the app uses in one place, so the app can tell when something is missing (no visible change)."]},
   {date:"2026-11-28",ver:"7.6.13",tag:"Fix",items:["W-Engine passive names: the ones I filled with the W-Engine's own name (Roxy's, Kafka's, Robin's, Lost Pearl, Perfect Audience) are back to \"?\" - the passive name isn't known yet."]},

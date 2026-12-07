@@ -212,6 +212,9 @@ body.adv .actions.adv-only{display:flex}
 .tut code,.inst code,.update code{background:var(--bg);border:1px solid var(--border);border-radius:0;padding:2px 6px;word-break:break-word}
 .warnbar{background:#0b2a6b;color:#fff;text-align:center;font-weight:800;font-size:1.7rem;letter-spacing:.06em;padding:18px 12px;border-radius:0;margin:0 0 16px}
 .tabs{display:flex;gap:8px;margin-bottom:16px}
+.modeBtns{display:flex;gap:6px}
+.modeBtns button{min-width:44px;font-weight:700}
+.modeBtns button[aria-pressed="true"],.modeBtns button[aria-pressed="true"]:hover:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
 .tab{flex:1;padding:10px 12px;font-weight:600}
 .tab.active{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 body.view-tut .card:not(.tut){display:none}
@@ -654,7 +657,7 @@ html body .zsaved.zs-teams>.card.teams{display:block;width:auto;left:auto;transf
 <script>document.body.classList.add("pg-"+(document.documentElement.dataset.page||"main"))</script>
 <main>
   <div class="warnbar" role="alert">⚠️ FOR WINDOWS ONLY ⚠️</div>
-  <h1>Create-Equip Command Builder <a href="log.html" class="ver-tag">v7.7.0</a> <a href="remielle.html" class="ver-tag cmd-link" title="Copy zig build ctl commands for Remielle">Remielle commands</a> <span class="game-tag" title="Game version this site's data is for">Game 3.4.3 beta</span></h1>
+  <h1>Create-Equip Command Builder <a href="log.html" class="ver-tag">v7.7.1</a> <a href="remielle.html" class="ver-tag cmd-link" title="Copy zig build ctl commands for Remielle">Remielle commands</a> <span class="game-tag" title="Game version this site's data is for">Game 3.4.3 beta</span></h1>
   <p class="sub">Choose a section, pick values from the dropdowns and copy the command.</p>
 
   <nav class="pnav">
@@ -676,7 +679,7 @@ html body .zsaved.zs-teams>.card.teams{display:block;width:auto;left:auto;transf
     <h2>Player</h2>
     <div class="grid">
       <div><label>UID</label><input type="number" id="p1" value="666" title="Saved in this browser and used in every command"></div>
-      <div><label>Section</label><select id="mode"><option value="disc">Drive Disc</option><option value="char" selected>Character</option><option value="weng">W-Engine</option></select></div>
+      <div><label>Section</label><select id="mode" hidden><option value="disc">Drive Disc</option><option value="char" selected>Character</option><option value="weng">W-Engine</option></select><div class="modeBtns" role="group" aria-label="Section"><button type="button" data-mode="char" title="Character">C</button><button type="button" data-mode="weng" title="W-Engine">W</button><button type="button" data-mode="disc" title="Drive Disc">D</button></div></div>
       <div><label class="switch"><input type="checkbox" id="adv"> Advanced (no limits)</label></div>
       <div><label class="switch"><input type="checkbox" id="xui"> Experimental layout</label></div>
       <div><label class="switch" title="Extra checking tools, e.g. the math behind every team buff"><input type="checkbox" id="devT"> Dev tools</label></div>
@@ -2138,7 +2141,11 @@ function init(){
   $("adv").onchange=()=>setAdv($("adv").checked);
   $("reset").onclick=loadExample;
   const applyMode=()=>document.querySelectorAll(".sec").forEach(e=>e.classList.toggle("hide",!e.classList.contains("sec-"+$("mode").value)));
-  $("mode").onchange=applyMode;applyMode();
+  // C / W / D buttons set the (hidden) Section select
+  const modeBtns=[...document.querySelectorAll(".modeBtns button")];
+  const markMode=()=>modeBtns.forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===$("mode").value));
+  modeBtns.forEach(b=>b.onclick=()=>{$("mode").value=b.dataset.mode;markMode();applyMode()});
+  $("mode").onchange=()=>{markMode();applyMode()};markMode();applyMode();
   const setView=v=>{if(v==="teams"){v="zon";setTimeout(()=>{try{zsTab(true)}catch(e){}},0)}
     document.body.classList.toggle("view-tut",v==="tut");document.body.classList.toggle("view-inst",v==="inst");document.body.classList.toggle("view-update",v==="update");document.body.classList.toggle("view-saved",v==="saved");document.body.classList.toggle("view-teams",v==="teams");document.body.classList.toggle("view-zon",v==="zon");
     $("tabBuild").classList.toggle("active",v==="build");$("tabTut").classList.toggle("active",v==="tut");$("tabInst").classList.toggle("active",v==="inst");$("tabUpdate").classList.toggle("active",v==="update");$("tabSaved").classList.toggle("active",v==="saved");$("tabTeams").classList.toggle("active",v==="teams");$("tabZon").classList.toggle("active",v==="zon");

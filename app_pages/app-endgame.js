@@ -2,8 +2,10 @@
 /* the only zones the app keeps in the server config (owner: Deadly Assault Floor 1-3 and Adversity 1-2).
    Saving writes just these; anything else in .hadal (Adversity 3-4, Shiyu Defense,
    Free training) comes out. */
+/* Two sections: each lists only its own kind of zone (normal / adversity). */
 const EG_ROWS=[
-  ["Deadly Assault",[["boss_challenge_trial_1","Floor 1"],["boss_challenge_trial_2","Floor 2"],["boss_challenge_trial_3","Floor 3"],["boss_challenge_adversity_1","Adversity 1"],["boss_challenge_adversity_2","Adversity 2"]],"da"]];
+  ["Deadly Assault \u2014 Normal",[["boss_challenge_trial_1","Floor 1"],["boss_challenge_trial_2","Floor 2"],["boss_challenge_trial_3","Floor 3"]],"normal"],
+  ["Deadly Assault \u2014 Adversity",[["boss_challenge_adversity_1","Adversity 1"],["boss_challenge_adversity_2","Adversity 2"]],"adversity"]];
 let EG=null;
 /* Deadly Assault: normal or adversity. From the exe's ZoneInfo table (each zone's entrance:
    9-11 floors, 16-19 adversity); without it, the pattern that table shows: 7-digit 6905B11 /
@@ -45,13 +47,13 @@ function egRender(r){
   $("eSrc").innerHTML=(r.from_file?`Using your <b>${esc(r.config_name||"server config")}</b>.`:`No .hadal in ${esc(r.config_name||"the server config")}: the server uses its <b>built-in list</b>.`)+(bad?` <b class="bad">The built-in list has ${bad} zone${bad===1?"":"s"} this exe doesn't have</b> - those won't show in game.`:"");
   const cur={};r.zones.forEach(z=>cur[z.entrance]=z.id);
   const bi={};r.builtin.forEach(z=>bi[z.entrance]=z.id);
-  const kindOrder=id=>({normal:0,adversity:1}[daKind(id)]??2);
-  const lists={da:[...r.da_ids].sort((x,y)=>kindOrder(x)-kindOrder(y)||x-y),shiyu:r.shiyu_ids,all:[...r.shiyu_ids,...r.da_ids,...r.other_ids]};
+  const lists={normal:r.da_ids.filter(id=>daKind(id)==="normal"),adversity:r.da_ids.filter(id=>daKind(id)==="adversity"),shiyu:r.shiyu_ids,all:[...r.shiyu_ids,...r.da_ids,...r.other_ids]};
   const has=new Set(lists.all);
   $("eList").innerHTML=EG_ROWS.map(([g,rows,k])=>`<h3 style="margin:14px 0 6px">${g}</h3><table class="at-table"><tbody>`+rows.map(([e,lab])=>{
       const v=cur[e]!=null?cur[e]:"",ids=[...lists[k]];if(v!==""&&!ids.includes(v))ids.unshift(v);
       const opts=`<option value="">(not set)</option>`+ids.map(id=>`<option value="${id}"${id===v?" selected":""}>${egLabel(id)?egLabel(id)+" ("+id+")":id}${EG_OK.has(id)?" \u2713 works":""}${!has.has(id)&&r.has_ids?" - not in this exe":""}${bi[e]===id?" (built-in)":""}</option>`).join("");
-      const warn=v!==""&&r.has_ids&&!has.has(v)?' <b class="bad">not in this exe</b>':"";
+      const wrong=v!==""&&(k==="normal"||k==="adversity")&&daKind(v)&&daKind(v)!==k;
+      const warn=(v!==""&&r.has_ids&&!has.has(v)?' <b class="bad">not in this exe</b>':"")+(wrong?` <b class="bad">this is ${daKind(v)==="normal"?"a NORMAL":"an ADVERSITY"} zone</b>`:"");
       return `<tr><td style="width:140px">${lab}</td><td><select data-ent="${e}" style="width:auto">${opts}</select>${warn}</td><td class="at-muted">.${e}</td></tr>`}).join("")+`</tbody></table>`).join("");
   egDups();
 }
