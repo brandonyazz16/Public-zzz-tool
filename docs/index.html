@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZZZ .zon tool notes</title>
+<style>
+  :root{--bg:#141518;--panel:#1c1e22;--line:#2c2f35;--text:#e6e6e3;--mute:#9a9ca3;--acc:#f2c14e;--code:#b9d7ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+  a{color:var(--acc)}
+  .wrap{display:grid;grid-template-columns:220px 1fr;max-width:1100px;margin:0 auto;min-height:100vh}
+  nav{position:sticky;top:0;align-self:start;padding:28px 18px;border-right:1px solid var(--line);height:100vh}
+  nav b{display:block;font-size:1.05rem;margin-bottom:14px}
+  nav a{display:block;color:var(--mute);text-decoration:none;padding:4px 0}
+  nav a:hover,nav a:focus{color:var(--text)}
+  main{padding:28px 36px 80px;max-width:78ch}
+  h1{font-size:1.7rem;margin:0 0 4px}
+  h2{font-size:1.25rem;margin:44px 0 10px;padding-top:8px;border-top:1px solid var(--line)}
+  h3{font-size:1rem;margin:22px 0 6px}
+  .lead{color:var(--mute);margin:0 0 18px}
+  #q{width:100%;padding:9px 12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit}
+  #q:focus{outline:2px solid var(--acc);outline-offset:1px}
+  table{border-collapse:collapse;width:100%;margin:8px 0 4px;font-size:.95rem}
+  th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--mute);font-weight:600}
+  code{font-family:ui-monospace,Consolas,monospace;color:var(--code);font-size:.92em}
+  td:first-child{white-space:nowrap}
+  .zh{font-size:1.05rem}
+  ul{padding-left:20px}
+  li{margin:4px 0}
+  .note{background:var(--panel);border-left:3px solid var(--acc);padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0}
+  .hide{display:none}
+  @media (max-width:760px){.wrap{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <b>ZZZ .zon tool notes</b>
+  <a href="#glossary">Glossary (CN → EN)</a>
+  <a href="#ids">ID formats</a>
+  <a href="#ingame">Seen in game</a>
+  <a href="#data">Data files</a>
+  <a href="#sources">Sources</a>
+</nav>
+<main>
+<h1>ZZZ .zon tool notes</h1>
+<p class="lead">What we've worked out while building the <a href="https://github.com/brandonyazz16/public-zzz-tool">.zon tool</a>: game terms, how the IDs work, and what was tested in game. Released content only.</p>
+
+<h2 id="glossary">Glossary (Chinese → English)</h2>
+<p><input id="q" type="search" placeholder="Filter the glossary (Chinese or English)" aria-label="Filter the glossary"></p>
+<table id="gl">
+<thead><tr><th>Chinese</th><th>English</th><th>Kind</th></tr></thead>
+<tbody>
+<tr><td class="zh">代理人</td><td>Agent</td><td>general</td></tr>
+<tr><td class="zh">全队</td><td>the whole squad</td><td>general</td></tr>
+<tr><td class="zh">强攻</td><td>Attack</td><td>specialty</td></tr>
+<tr><td class="zh">击破</td><td>Stun</td><td>specialty</td></tr>
+<tr><td class="zh">异常</td><td>Anomaly</td><td>specialty</td></tr>
+<tr><td class="zh">支援</td><td>Support</td><td>specialty</td></tr>
+<tr><td class="zh">防护</td><td>Defense</td><td>specialty</td></tr>
+<tr><td class="zh">命破</td><td>Rupture</td><td>specialty</td></tr>
+<tr><td class="zh">普通攻击</td><td>Basic Attack</td><td>move</td></tr>
+<tr><td class="zh">招架支援</td><td>Defensive Assist</td><td>move</td></tr>
+<tr><td class="zh">攻击力</td><td>ATK</td><td>stat</td></tr>
+<tr><td class="zh">防御力</td><td>DEF</td><td>stat</td></tr>
+<tr><td class="zh">暴击伤害</td><td>CRIT DMG</td><td>stat</td></tr>
+<tr><td class="zh">暴击</td><td>critical hit</td><td>stat</td></tr>
+<tr><td class="zh">伤害抗性</td><td>DMG RES</td><td>stat</td></tr>
+<tr><td class="zh">失衡值</td><td>Daze</td><td>combat</td></tr>
+<tr><td class="zh">属性异常</td><td>Attribute Anomaly</td><td>combat</td></tr>
+<tr><td class="zh">积蓄效率</td><td>Buildup Rate</td><td>combat</td></tr>
+<tr><td class="zh">紊乱</td><td>Disorder</td><td>combat</td></tr>
+<tr><td class="zh">风 / 火 / 冰 / 电 / 物理 / 以太</td><td>Wind / Fire / Ice / Electric / Physical / Ether</td><td>attribute</td></tr>
+<tr><td class="zh">操作得分</td><td>Performance Points</td><td>Deadly Assault</td></tr>
+<tr><td class="zh">试炼</td><td>Trial (Deadly Assault normal)</td><td>Deadly Assault</td></tr>
+<tr><td class="zh">稳定节点 / 纷争节点 / 奇袭节点 / 剧变节点</td><td>Stable / Disputed / Ambush / Critical Node</td><td>Shiyu Defense</td></tr>
+<tr><td class="zh">无视</td><td>ignores</td><td>wording</td></tr>
+<tr><td class="zh">提升 / 降低</td><td>increases / decreases</td><td>wording</td></tr>
+<tr><td class="zh">持续…秒</td><td>lasts … s</td><td>wording</td></tr>
+<tr><td class="zh">重复触发时刷新持续时间</td><td>repeated triggers refresh the duration</td><td>wording</td></tr>
+<tr><td class="zh">…秒内最多触发一次</td><td>can trigger once every … s</td><td>wording</td></tr>
+<tr><td class="zh">选择</td><td>Select</td><td>UI</td></tr>
+</tbody>
+</table>
+<p id="none" class="hide">Nothing matches.</p>
+
+<h2 id="ids">ID formats</h2>
+<h3>Deadly Assault</h3>
+<p>One zone ID is a whole season: the normal mode's three bosses, or the hard mode's one boss.</p>
+<table>
+<thead><tr><th>Format</th><th>Example</th><th>Seasons</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>690SS</code></td><td><code>69001</code></td><td>1–41</td><td>normal only (no hard mode yet)</td></tr>
+<tr><td><code>690SS1</code> / <code>690SS2</code></td><td><code>690501</code> / <code>690502</code></td><td>42–53</td><td>normal / hard mode</td></tr>
+<tr><td><code>690SS11</code> / <code>690SS21</code></td><td><code>6905411</code> / <code>6905421</code></td><td>54 on</td><td>normal / hard mode</td></tr>
+</tbody>
+</table>
+<p><code>SS</code> is the season number. A few IDs like <code>690031</code> or <code>690270</code> don't follow this and aren't seasons.</p>
+<h3>Shiyu Defense</h3>
+<table>
+<thead><tr><th>ID</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>61001</code> / <code>61002</code> / <code>61003</code></td><td>Stable / Disputed / Ambush Node</td></tr>
+<tr><td><code>620SS</code></td><td>Critical Node, older seasons (e.g. <code>62027</code> = season 27)</td></tr>
+<tr><td><code>620SS1</code></td><td>Critical Node, newer seasons</td></tr>
+<tr><td><code>890011</code></td><td>Free Training</td></tr>
+</tbody>
+</table>
+<h3>Server config slots (.hadal entrances)</h3>
+<table>
+<thead><tr><th>Slot</th><th>Entrance</th><th>Shows as</th></tr></thead>
+<tbody>
+<tr><td><code>boss_challenge_trial_1..3</code></td><td>9–11</td><td>Deadly Assault: Trial - Season 1–3</td></tr>
+<tr><td><code>boss_challenge_adversity_1</code></td><td>16</td><td>Deadly Assault: Adversity - Season 1</td></tr>
+<tr><td><code>boss_challenge_adversity_2..4</code></td><td>17–19</td><td>nothing (see below)</td></tr>
+<tr><td><code>hadal_zone_stable / defensive / ambush</code></td><td>2–4</td><td>Shiyu nodes</td></tr>
+<tr><td><code>hadal_zone_scheduled_1..3</code></td><td>1, 13, 14</td><td>Shiyu Critical Node</td></tr>
+<tr><td><code>free_training</code></td><td>901</td><td>Free Training</td></tr>
+</tbody>
+</table>
+
+<h2 id="ingame">Seen in game</h2>
+<ul>
+<li>The Deadly Assault menu has <b>one</b> Adversity button. Only <code>boss_challenge_adversity_1</code> is used; slots 2–4 never appear.</li>
+<li>Any hard-mode ID works in Adversity 1, and any normal ID works in the three Trial slots.</li>
+<li>The "Season 1/2/3" on the menu buttons is just the slot's name, not the real season.</li>
+<li>A Shiyu slot whose zone ID isn't in the server exe opens with <b>no phases</b>.</li>
+<li>Write the <code>.hadal</code> slots in the server's own order: free training, Scheduled 1, Stable, Defensive, Ambush, Trial 1–3, Scheduled 2–3, Adversity.</li>
+<li>Restart the server and log out and back in after changing the config.</li>
+</ul>
+<div class="note">Stat menu: some disc 4-piece bonuses are always on but not counted in the in-game stat screen (e.g. The Sky Ablaze 4pc CRIT DMG). The .zon tool shows those in grey.</div>
+
+<h2 id="data">Data files</h2>
+<p>The .zon tool's Endgame tab reads two optional CSV files (pick them with <b>Data file…</b>). Column headers:</p>
+<ul>
+<li><b>Deadly Assault:</b> <code>season, mode, stage_id, stage, boss, boss_lv, hp_levels, hp_lv1, hp_max</code></li>
+<li><b>Shiyu:</b> <code>season, season_name, zone_id, stage, stage_name, room_id, waves, enemy, enemy_lv, hp</code></li>
+</ul>
+<p>The numbers come from <a href="https://zzz.nanoka.cc">nanoka.cc</a>, a fan archive, not from the game.</p>
+
+<h2 id="sources">Sources</h2>
+<table>
+<thead><tr><th>Site</th><th>Good for</th></tr></thead>
+<tbody>
+<tr><td><a href="https://zzz.nanoka.cc">nanoka.cc</a></td><td>Deadly Assault and Shiyu seasons: IDs, bosses, HP, stage effects</td></tr>
+<tr><td><a href="https://zzz.gachabase.net">gachabase</a></td><td>changelogs between game builds</td></tr>
+<tr><td><a href="https://www.icy-veins.com/zzz/">Icy Veins</a></td><td>agent kits</td></tr>
+<tr><td><a href="https://www.prydwen.gg/zenless/">Prydwen</a></td><td>agent kits (compare with Icy Veins)</td></tr>
+</tbody>
+</table>
+</main>
+</div>
+<script>
+const q=document.getElementById("q"),rows=[...document.querySelectorAll("#gl tbody tr")],none=document.getElementById("none");
+q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();let n=0;
+  rows.forEach(r=>{const show=!t||r.textContent.toLowerCase().includes(t);r.classList.toggle("hide",!show);if(show)n++});
+  none.classList.toggle("hide",n>0)});
+</script>
+</body>
+</html>
