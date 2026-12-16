@@ -29,6 +29,8 @@
   .zh{font-size:1.05rem}
   ul{padding-left:20px}
   li{margin:4px 0}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;margin:8px 0}
+  pre code{color:var(--code)}
   .note{background:var(--panel);border-left:3px solid var(--acc);padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0}
   .hide{display:none}
   @media (max-width:760px){.wrap{display:block}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px}}
@@ -42,6 +44,7 @@
   <a href="#ids">ID formats</a>
   <a href="#ingame">Seen in game</a>
   <a href="#data">Data files</a>
+  <a href="#git">Getting a server version</a>
   <a href="#sources">Sources</a>
 </nav>
 <main>
@@ -140,6 +143,32 @@
 </ul>
 <p>The numbers come from <a href="https://zzz.nanoka.cc">nanoka.cc</a>, a fan archive, not from the game.</p>
 
+<h2 id="git">Getting a server version (git)</h2>
+<p>Server source code is kept in git repos (for example on <code>git.xeondev.com</code>). Each release is a <b>tag</b>, like <code>0.1.0-dev.151+9d3a38f</code>.</p>
+<h3>See which versions there are</h3>
+<pre><code>git ls-remote --tags https://git.xeondev.com/CovenantOfDayat/zinni.git</code></pre>
+<p>Each line ends in <code>refs/tags/&lt;tag&gt;</code>. The tag is the part after <code>refs/tags/</code>.</p>
+<h3>Download one version</h3>
+<pre><code>git clone --branch 0.1.0-dev.151+9d3a38f --depth 1 https://git.xeondev.com/CovenantOfDayat/zinni.git</code></pre>
+<ul>
+<li>Give <code>--branch</code> the tag only, <b>without</b> <code>refs/tags/</code>, or git says "Remote branch … not found".</li>
+<li><code>--depth 1</code> downloads just that version, not the whole history.</li>
+<li>"detached HEAD" afterwards is normal: you're on that exact version, not on a branch.</li>
+</ul>
+<h3>Switch version in a folder you already cloned</h3>
+<pre><code>git fetch --tags
+git checkout tags/0.1.0-dev.151+9d3a38f</code></pre>
+<h3>Source code as a ZIP (no git needed)</h3>
+<pre><code>https://git.xeondev.com/CovenantOfDayat/zinni/archive/0.1.0-dev.151%2B9d3a38f.zip</code></pre>
+<ul>
+<li>That's <code>&lt;repo address&gt;/archive/&lt;tag&gt;.zip</code>. Write the <code>+</code> in the tag as <code>%2B</code>, or the link breaks.</li>
+<li>The releases page also has a <b>Source code (ZIP)</b> button for each release.</li>
+<li>From a folder you already cloned: <code>git archive --format=zip -o source.zip HEAD</code></li>
+</ul>
+<h3>Check a repo address works</h3>
+<pre><code>git ls-remote https://git.xeondev.com/CovenantOfDayat/storyteller.git</code></pre>
+<p>A list of refs means it's fine. "Repository not found" or a sign-in prompt means a wrong name or a private repo.</p>
+
 <h2 id="sources">Sources</h2>
 <table>
 <thead><tr><th>Site</th><th>Good for</th></tr></thead>
@@ -153,6 +182,8 @@
 </main>
 </div>
 <script>
+// inside the .zon app (which never goes online) links to websites are shown as text, not followed
+if(!/^https?:$/.test(location.protocol))document.querySelectorAll('a[href^="http"]').forEach(a=>{const s=document.createElement("span");s.textContent=a.textContent;s.title=a.href+" (open it in your browser)";s.style.color="var(--acc)";a.replaceWith(s)});
 const q=document.getElementById("q"),rows=[...document.querySelectorAll("#gl tbody tr")],none=document.getElementById("none");
 q.addEventListener("input",()=>{const t=q.value.trim().toLowerCase();let n=0;
   rows.forEach(r=>{const show=!t||r.textContent.toLowerCase().includes(t);r.classList.toggle("hide",!show);if(show)n++});
